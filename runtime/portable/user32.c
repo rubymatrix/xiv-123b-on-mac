@@ -215,6 +215,7 @@ static void sdl_up(void)
      * (it starts SDL first, with the player's choice) */
     if (!SDL_GetHint(SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES))
         SDL_SetHint(SDL_HINT_VIDEO_MAC_FULLSCREEN_SPACES, "0");
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0"); /* see tests/xivboot.c: HIDAPI can hang the game */
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD))
         rt_log("[recomp] SDL_Init: %s\n", SDL_GetError());
     g_sdl_up = 1;
