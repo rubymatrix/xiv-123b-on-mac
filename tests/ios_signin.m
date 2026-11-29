@@ -1,59 +1,19 @@
 /* The sign-in screen on iOS (tests/xivboot_ios.c, before the game starts): the server, the account
  * and its password, in a UIKit form of its own window. Sign In posts the account to the 1.23b login
- * page as ffxivlogin.exe uses it (http://<server>/account/content/ffxivlogin, as Meteor-PatchLogin-Server
- * serves it), and the session id in the <x-sqexauth sid="..."> tag of its answer becomes the game's
- * launch argument (xiv_args.c). An answer without the tag is a refusal.
+ * page on the server (signin_core.m: /account/content/ffxivlogin, as ffxivlogin.exe uses it), and the
+ * session id in the answer's <x-sqexauth> tag becomes the game's launch argument (xiv_args.c).
  *
  * The screen asks for the account only; the server (host, or host:port) and the lobby, when it is
- * another host than the server's, are in a sheet behind the gear (opened by itself on the first run).
- * Both, and the username, are kept in the app's defaults;
+ * another host, are in a sheet behind the gear (opened by itself on the first run). Both, and the
+ * username, are kept in the app's defaults;
  * the password in the keychain while "Remember password" is on. Runs on the main thread: the window is shown and the run
  * loop turned until a sign-in succeeds; then the window goes and the game makes its own. */
 #import <Foundation/Foundation.h>
-#import <Security/Security.h>
 #import <UIKit/UIKit.h>
 #include <string.h>
 
 #include "xiv_args.h"
-
-static NSString* const kService = @"FINAL FANTASY XIV 1.23b sign-in";
-
-/* --- the password in the keychain: one per login page and username --------------------------- */
-static NSDictionary* key_query(NSString* login, NSString* user)
-{
-    return @{ (__bridge id)kSecClass : (__bridge id)kSecClassGenericPassword,
-              (__bridge id)kSecAttrService : kService,
-              (__bridge id)kSecAttrAccount : [NSString stringWithFormat:@"%@ %@", user, login] };
-}
-
-static NSString* key_load(NSString* login, NSString* user)
-{
-    NSMutableDictionary* q = [key_query(login, user) mutableCopy];
-    q[(__bridge id)kSecReturnData] = @YES;
-    CFTypeRef data = NULL;
-    if (SecItemCopyMatching((__bridge CFDictionaryRef)q, &data) != errSecSuccess || !data)
-        return nil;
-    return [[NSString alloc] initWithData:(__bridge_transfer NSData*)data encoding:NSUTF8StringEncoding];
-}
-
-static void key_save(NSString* login, NSString* user, NSString* password)
-{
-    SecItemDelete((__bridge CFDictionaryRef)key_query(login, user));
-    if (!password)
-        return;
-    NSMutableDictionary* q = [key_query(login, user) mutableCopy];
-    q[(__bridge id)kSecValueData] = [password dataUsingEncoding:NSUTF8StringEncoding];
-    q[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
-    SecItemAdd((__bridge CFDictionaryRef)q, NULL);
-}
-
-/* a form field's value: everything but letters, digits and -._~ percent-encoded (a password's & = +) */
-static NSString* form_value(NSString* v)
-{
-    NSCharacterSet* keep = [NSCharacterSet characterSetWithCharactersInString:
-        @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"];
-    return [v stringByAddingPercentEncodingWithAllowedCharacters:keep];
-}
+#import "signin_core.h"
 
 /* --- shared field and label makers ------------------------------------------------------------ */
 static UITextField* make_field(NSString* placeholder, BOOL secure, id<UITextFieldDelegate> delegate)
@@ -106,46 +66,7 @@ static void place_form(UIViewController* vc, UIStackView* form, CGFloat top)
     ]];
 }
 
-static NSString* saved(NSString* key)
-{
-    return [[NSUserDefaults.standardUserDefaults stringForKey:key]
-        stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] ?: @"";
-}
-
-/* the host a server address names: no scheme, no port, no path */
-static NSString* host_of(NSString* server)
-{
-    NSString* s = server;
-    NSRange r = [s rangeOfString:@"://"];
-    if (r.location != NSNotFound)
-        s = [s substringFromIndex:NSMaxRange(r)];
-    NSRange slash = [s rangeOfString:@"/"];
-    if (slash.location != NSNotFound)
-        s = [s substringToIndex:slash.location];
-    NSRange colon = [s rangeOfString:@":" options:NSBackwardsSearch];
-    return colon.location != NSNotFound ? [s substringToIndex:colon.location] : s;
-}
-
-/* the login page on the server: http://<host[:port]>/account/content/ffxivlogin */
-static NSString* login_page(NSString* server)
-{
-    NSString* s = server;
-    NSRange r = [s rangeOfString:@"://"];
-    NSString* scheme = r.location != NSNotFound ? [s substringToIndex:r.location] : @"http";
-    if (r.location != NSNotFound)
-        s = [s substringFromIndex:NSMaxRange(r)];
-    NSRange slash = [s rangeOfString:@"/"];
-    if (slash.location != NSNotFound)
-        s = [s substringToIndex:slash.location];
-    return s.length ? [NSString stringWithFormat:@"%@://%@/account/content/ffxivlogin", scheme, s] : nil;
-}
-
-/* the lobby the game connects to: the one set, else the server's host */
-static NSString* lobby_host(void)
-{
-    NSString* lobby = saved(@"xiv.lobby");
-    return lobby.length ? host_of(lobby) : host_of(saved(@"xiv.server"));
-}
+static NSString* saved(NSString* key) { return signin_saved(key); }
 
 /* --- the server: a sheet behind the gear --------------------------------------------------------- */
 @interface XivServerSheet : UIViewController <UITextFieldDelegate>
@@ -237,9 +158,10 @@ static NSString* lobby_host(void)
 
     /* Remember password, then Sign In, on one row */
     self.remember = [UISwitch new];
-    self.remember.on = [d objectForKey:@"xiv.remember"] ? [d boolForKey:@"xiv.remember"] : YES;
-    if (self.remember.on && login_page(saved(@"xiv.server")) && self.user.text.length)
-        self.password.text = key_load(login_page(saved(@"xiv.server")), self.user.text);
+    self.remember.on = signin_remember();
+    NSString* page = signin_login_page(saved(@"xiv.server"));
+    if (self.remember.on && page && self.user.text.length)
+        self.password.text = signin_key_load(page, self.user.text);
     UILabel* rl = make_label(@"Remember password", UIFontTextStyleSubheadline, UIColor.labelColor);
     self.spinner = [[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
     self.spinner.hidesWhenStopped = YES;
@@ -278,8 +200,9 @@ static NSString* lobby_host(void)
     __weak XivSignIn* me = self;
     sheet.done = ^{
         XivSignIn* s = me;
-        if (s && !s.password.text.length && s.remember.on && login_page(saved(@"xiv.server")) && s.user.text.length)
-            s.password.text = key_load(login_page(saved(@"xiv.server")), s.user.text);
+        NSString* page = signin_login_page(saved(@"xiv.server"));
+        if (s && !s.password.text.length && s.remember.on && page && s.user.text.length)
+            s.password.text = signin_key_load(page, s.user.text);
     };
     UINavigationController* nav = [[UINavigationController alloc] initWithRootViewController:sheet];
     nav.modalPresentationStyle = UIModalPresentationFormSheet;
@@ -304,10 +227,10 @@ static NSString* lobby_host(void)
 
 - (void)signIn
 {
-    NSString* login = login_page(saved(@"xiv.server"));
+    NSString* server = saved(@"xiv.server");
     NSString* user = [self.user.text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
     NSString* password = self.password.text ?: @"";
-    if (!login)
+    if (!server.length)
     {
         [self showServer];
         return;
@@ -317,62 +240,22 @@ static NSString* lobby_host(void)
         [self busy:NO status:@"Enter your username and password."];
         return;
     }
-    NSURL* url = [NSURL URLWithString:login];
-    if (!url)
-    {
-        [self busy:NO status:@"The server address is not an address."];
-        return;
-    }
     [self.view endEditing:YES];
     [self busy:YES status:nil];
     self.status.textColor = UIColor.secondaryLabelColor;
     self.status.text = @"Signing in…";
-
-    NSString* body = [NSString stringWithFormat:@"username=%@&password=%@", form_value(user), form_value(password)];
-    NSMutableURLRequest* req = [NSMutableURLRequest requestWithURL:url];
-    req.HTTPMethod = @"POST";
-    req.timeoutInterval = 20;
-    [req setValue:@"application/x-www-form-urlencoded" forHTTPHeaderField:@"Content-Type"];
-    req.HTTPBody = [body dataUsingEncoding:NSUTF8StringEncoding];
-
-    [[NSURLSession.sharedSession dataTaskWithRequest:req completionHandler:^(NSData* data, NSURLResponse* resp, NSError* err) {
-        NSString* text = data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : nil;
-        NSString *sid = nil, *why = nil;
-        NSInteger code = [resp isKindOfClass:NSHTTPURLResponse.class] ? ((NSHTTPURLResponse*)resp).statusCode : 0;
-        /* <x-sqexauth sid="<56 hex>" lang=... region=... utc=...>: signed in; no tag: refused */
-        NSRegularExpression* tag = [NSRegularExpression regularExpressionWithPattern:@"<x-sqexauth\\b[^>]*\\bsid=\"([0-9A-Fa-f]{56})\""
-                                                                             options:NSRegularExpressionCaseInsensitive error:nil];
-        NSTextCheckingResult* m = text ? [tag firstMatchInString:text options:0 range:NSMakeRange(0, text.length)] : nil;
-        if (m)
-            sid = [text substringWithRange:[m rangeAtIndex:1]];
-        else if (err)
-            why = err.localizedDescription;
-        else if (code == 200)
+    signin_post(server, user, password, ^(NSString* sid, NSString* why) {
+        if (!sid)
         {
-            /* the form again, with the server's message in its error element when it has one */
-            NSRegularExpression* e = [NSRegularExpression regularExpressionWithPattern:@"id=\"?err\"?[^>]*>\\s*([^<]*[^<\\s])"
-                                                                               options:NSRegularExpressionCaseInsensitive error:nil];
-            NSTextCheckingResult* em = text ? [e firstMatchInString:text options:0 range:NSMakeRange(0, text.length)] : nil;
-            why = em ? [text substringWithRange:[em rangeAtIndex:1]] : @"The server did not sign you in. Check your username and password.";
+            self.status.textColor = UIColor.systemRedColor;
+            [self busy:NO status:why];
+            return;
         }
-        else
-            why = [NSString stringWithFormat:@"The login page answered something else (HTTP %ld).", (long)code];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (!sid)
-            {
-                self.status.textColor = UIColor.systemRedColor;
-                [self busy:NO status:why];
-                return;
-            }
-            NSUserDefaults* d = NSUserDefaults.standardUserDefaults;
-            [d setObject:user forKey:@"xiv.user"];
-            [d setBool:self.remember.on forKey:@"xiv.remember"];
-            key_save(login, user, self.remember.on ? password : nil);
-            self.status.textColor = UIColor.secondaryLabelColor;
-            [self busy:YES status:@"Signed in. Starting the game…"];
-            self.session = sid;
-        });
-    }] resume];
+        signin_keep(user, password, self.remember.on);
+        self.status.textColor = UIColor.secondaryLabelColor;
+        [self busy:YES status:@"Signed in. Starting the game…"];
+        self.session = sid;
+    });
 }
 
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations
@@ -403,7 +286,7 @@ int ios_signin(char* server, size_t server_n, char* arg, size_t arg_n)
             {
                 [NSRunLoop.currentRunLoop runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
             }
-        snprintf(server, server_n, "%s", lobby_host().UTF8String);
+        snprintf(server, server_n, "%s", signin_lobby().UTF8String); /* the game connects there */
         int ok = xiv_launch_arg(form.session.UTF8String, XIV_ARGS_TICK, arg, arg_n);
         window.hidden = YES;
         window.rootViewController = nil;

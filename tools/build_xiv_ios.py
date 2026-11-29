@@ -189,7 +189,7 @@ def runtime_objs(t, without_game=False):
     objs += t.compile(['tests/xivboot.c'], 'xivboot', ours + ['-Dmain=xivboot_main'])
     objs += t.compile(['tests/xivboot_ios.c', 'tests/ios_touch.c', 'tests/ios_power.m'], 'entry', ours)
     objs += t.compile(['tests/xiv_args.c'], 'entry-args', ours)
-    objs += t.compile(['tests/ios_signin.m'], 'entry-arc', ours + ['-fobjc-arc'])  # the sign-in screen: ARC
+    objs += t.compile(['tests/ios_signin.m', 'tests/signin_core.m'], 'entry-arc', ours + ['-fobjc-arc'])  # the sign-in: ARC
     return objs, archive, frameworks
 
 
@@ -211,23 +211,8 @@ def xivboot(t, exe):
     return out
 
 
-def transport_security(hosts):
-    """App Transport Security for the sign-in: plain http to the login hosts and the local network only"""
-    ats = {'NSAllowsLocalNetworking': True}
-    if hosts:
-        ats['NSExceptionDomains'] = {h: {'NSExceptionAllowsInsecureHTTPLoads': True} for h in hosts}
-    return ats
-
-
-def login_hosts(values):
-    """--login-host values as bare hosts: no scheme, port or path"""
-    out = []
-    for v in values or []:
-        h = v.split('://', 1)[-1].split('/', 1)[0]
-        h = h.rsplit(':', 1)[0] if h.count(':') == 1 else h
-        if h and h not in out:
-            out.append(h)
-    return out
+transport_security = build_xiv.transport_security  # plain http to the login hosts and the local network only
+login_hosts = build_xiv.login_hosts
 
 
 def info_plist(t, hosts=()):
@@ -235,7 +220,7 @@ def info_plist(t, hosts=()):
         'CFBundleExecutable': EXE_NAME,
         'CFBundleIdentifier': t.bundle_id,
         'CFBundleName': APP_NAME,
-        'CFBundleDisplayName': 'FFXIV 1.23b',
+        'CFBundleDisplayName': 'FFXIV',
         'CFBundlePackageType': 'APPL',
         'CFBundleInfoDictionaryVersion': '6.0',
         'CFBundleShortVersionString': '1.23b',
