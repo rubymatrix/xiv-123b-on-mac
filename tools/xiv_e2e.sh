@@ -11,7 +11,7 @@
 # Needs: the disc mounted; the server running on this Mac (meteor-web for the version check, patches
 # and login page; Meteor's lobby); the commits to test committed (the clone is of HEAD).
 # Stages, each PASS or FAIL with its time:
-#   1 bootstrap   install.command from the clone: unpack, build boot and updater, open the app
+#   1 bootstrap   install.sh from the clone: unpack, build boot and updater, open the app
 #   2 unpack      every file of the disc's three file groups in place
 #   3 boot patch  boot.ver 2010.09.18.0000 (ffxivboot patched and rebuilt itself)
 #   4 game patch  game.ver 2012.09.19.0001, the four programs byte-identical to retail 1.23b
@@ -102,11 +102,11 @@ result PASS setup "disc $DISC, server $SERVER"
 
 # 1: the bootstrap, as a player runs it, from a clone of this checkout
 XIV_REPO="file://$HERE" XIV_BRANCH="$(git -C "$HERE" branch --show-current)" XIV_SOURCE="$SRC" XIV_CALLER_DIR="$DIR" \
-    bash "$HERE/install.command" --disc "$DISC" --install-dir "$INSTALL" --app-dir "$APPS" --server "$SERVER" \
+    bash "$HERE/install.sh" --disc "$DISC" --install-dir "$INSTALL" --app-dir "$APPS" --server "$SERVER" \
     ${CERT:+--patch-cert "$CERT"} --account-url "$ACCOUNT_URL" \
     --test-env "XIV_DOCUMENTS=$DOCS" --test-env "XIV_WEB_SCRIPT=$DIR/signin.js" >> "$LOG" 2>&1 \
     && result PASS bootstrap "app $APPS/FINAL FANTASY XIV.app opened" \
-    || { result FAIL bootstrap "install.command failed (see the log)"; exit; }
+    || { result FAIL bootstrap "install.sh failed (see the log)"; exit; }
 
 # 2: the disc's files
 n=$(find "$INSTALL" -type f | wc -l | tr -d ' ')

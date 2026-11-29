@@ -5,8 +5,8 @@ For development, against a game folder already patched to 1.23b. Players don't n
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install capstone pefile pycryptodome
-.venv/bin/python tools/build_xiv.py translate --exe /path/to/ffxivgame.exe
-.venv/bin/python tools/build_xiv.py xivboot   --exe /path/to/ffxivgame.exe
+.venv/bin/python tools/build_posix.py translate --exe /path/to/ffxivgame.exe
+.venv/bin/python tools/build_posix.py xivboot   --exe /path/to/ffxivgame.exe
 ```
 
 This makes `build/xivboot`. To sign in and start it without the launcher:

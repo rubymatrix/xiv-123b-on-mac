@@ -1,4 +1,4 @@
-"""Paths shared by the Android tools (android_deps.py, build_xiv_android.py). From xi-on-anything's.
+"""Paths shared by the Android tools (android_deps.py, build_android.py). From xi-on-anything's.
 
 ANDROID_HOME is the SDK (default: the usual place on each system), ANDROID_NDK_HOME the NDK (default
 the SDK's ndk/27.2.12479018), XIV_ANDROID_DEPS the dependency cache (default build/android-deps).

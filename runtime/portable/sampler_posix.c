@@ -2,7 +2,7 @@
  * each sample is the interrupted thread's pc, its link register and its Mach thread id, written as
  * binary records (uint64 pc, uint64 lr, uint32 tid) to <file> by a writer thread. ARM64 on macOS
  * (Darwin's register layout) and on Linux and Android (glibc's and bionic's).
- * tools/xiv_sample.py turns that into a per-function report (translated functions are f_XXXXXXXX:
+ * tools/debug/xiv_sample.py turns that into a per-function report (translated functions are f_XXXXXXXX:
  * the guest address). `sample` cannot walk these stacks; this needs no stack walk. */
 #include <pthread.h>
 #include <signal.h>

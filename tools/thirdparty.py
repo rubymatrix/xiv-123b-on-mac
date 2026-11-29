@@ -4,7 +4,7 @@
 
 Each library's third_party/<name>/manifest.json (written by tools/vendor.py) lists its sources in
 groups with their include folders and flags. This compiles them into build/third_party/<name>.a,
-once: the archive is rebuilt only when the manifest changes. build_xiv.py links against the
+once: the archive is rebuilt only when the manifest changes. build_posix.py links against the
 archives with flags() and libs(), so a player's Mac needs clang and nothing else.
 """
 import concurrent.futures

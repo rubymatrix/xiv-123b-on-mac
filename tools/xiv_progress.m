@@ -1,7 +1,7 @@
 /* A progress window for the builds tools/xiv_run.py runs (translating, compiling and linking a
  * program can take minutes). It reads lines on stdin and quits when they end:
  *   title <text>                         what is being prepared ("the game")
- *   @progress <step> <done> <total>      translate, compile or link (tools/build_xiv.py, XIV_PROGRESS)
+ *   @progress <step> <done> <total>      translate, compile or link (tools/build_posix.py, XIV_PROGRESS)
  * Built by xiv_run.py with clang: clang -fobjc-arc -framework AppKit tools/xiv_progress.m */
 #import <AppKit/AppKit.h>
 

@@ -1,4 +1,4 @@
-"""The Android app's icon, from the player's game files at build time (as the iPhone's, tools/ios_icon.m):
+"""The Android app's icon, from the player's game files at build time (as the iPhone's, platforms/ios/ios_icon.m):
 ffxivboot.exe's 256-pixel icon (else ffxivgame.exe's), its illustration without the logo, on white. It
 becomes an adaptive icon (Android 8 and later, and the app needs 10): a white background layer and the
 illustration as the foreground, inside the part every launcher's mask keeps. Python's standard library

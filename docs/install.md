@@ -12,7 +12,7 @@ Mount the disc (double-click the disc image), then paste this into Terminal. Put
 address in place of `<host>`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/rubymatrix/ffxiv-classic-recomp/main/install.command | bash -s -- \
+curl -fsSL https://raw.githubusercontent.com/rubymatrix/xiv-on-anything/main/install.sh | bash -s -- \
     --server <host> --account-url http://<host>:8090
 ```
 

@@ -4,9 +4,9 @@ Drives the client without a human: a timeline of key presses, gamepad buttons an
 clicks and screenshots, played into the game as if a player made them. Used for unattended
 login + in-world tests.
 
-Code: `runtime/portable/autoinput.c` (timeline, ticked once per presented frame from
-`d3d9.c present()`), scripted pad in `runtime/portable/input.c`, window/cursor helpers in
-`runtime/portable/user32.c`.
+Code: `runtime/portable/winapi/autoinput.c` (timeline, ticked once per presented frame from
+`d3d9.c present()`), scripted pad in `runtime/portable/winapi/input.c`, window/cursor helpers in
+`runtime/portable/winapi/user32.c`.
 
 ## How the input reaches the game
 
@@ -111,7 +111,7 @@ raising on a slower machine (look at its `0N_*.ppm` shots).
 A closed loop in the client: every frame it reads the local player's position and facing from
 guest memory and steers the scripted left stick.
 
-- **Where it reads** (lldb on the live client, 2026-10-05; `runtime/portable/autoinput.c`
+- **Where it reads** (lldb on the live client, 2026-10-05; `runtime/portable/winapi/autoinput.c`
   `element_of`): `[0x01356e10]` is the actor manager. `+0x1783c` is my actor id. `+0x4e8` is the head
   of the `std::map<actorId, CharaElement*>` at `+0x4e4` (the lookup is `FUN_004d9970` → `FUN_004de190`).
   In a `CharaElement` (vtable `0x00fa7c50`), `+0x88` is the actor id, `+0x9c/+0xa0/+0xa4` is x/y/z

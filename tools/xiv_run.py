@@ -4,9 +4,9 @@ as the patches bring them.
   python3 tools/xiv_run.py --watch <install folder>
 
 FINAL FANTASY XIV.app starts ffxivboot through this, and the programs start each other through it
-(tests/xivexe.c). Each build of a program has its own address map in meta/; a program is translated
+(host/xivexe.c). Each build of a program has its own address map in recomp/meta/; a program is translated
 and compiled for the exe the install has now (minutes, once per build). ffxivgame is xivboot
-(tools/build_xiv.py xivboot), given its argument through XIV_ARGS.
+(tools/build_posix.py xivboot), given its argument through XIV_ARGS.
 
 The first start also starts a watcher (--watch) for the install: while the programs run, it builds
 each exe the patches bring or replace as soon as it has settled - the patched ffxivupdater while
@@ -23,7 +23,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
-import build_xiv  # noqa: E402
+import build_posix  # noqa: E402
 
 LOG = os.path.join(ROOT, 'build', 'run.log')
 BUILD_LOCK = os.path.join(ROOT, 'build', 'build.lock')
@@ -63,20 +63,20 @@ def log(text):
 def current(name, exe):
     """whether the native build of this program is the one for this exe"""
     if name != 'ffxivgame':
-        return build_xiv.program_current(exe, name)
+        return build_posix.program_current(exe, name)
     stamp = os.path.join(ROOT, 'build', 'xivboot.sha256')
-    boot = os.path.join(ROOT, build_xiv.XIV_APP, 'Contents', 'MacOS', 'xivboot')
-    return os.path.exists(boot) and os.path.exists(stamp) and open(stamp).read().strip() == build_xiv.sha256(exe)
+    boot = os.path.join(ROOT, build_posix.XIV_APP, 'Contents', 'MacOS', 'xivboot')
+    return os.path.exists(boot) and os.path.exists(stamp) and open(stamp).read().strip() == build_posix.sha256(exe)
 
 
 def buildable(name, exe):
-    """whether meta/ has an address map for this exe (the patches bring builds that are only steps
+    """whether recomp/meta/ has an address map for this exe (the patches bring builds that are only steps
     on the way to 1.23b: those are not built)"""
     if name == 'ffxivgame':
-        with open(os.path.join(ROOT, build_xiv.META)) as f:
-            return build_xiv.sha256(exe) in f.read(4096)
+        with open(os.path.join(ROOT, build_posix.META)) as f:
+            return build_posix.sha256(exe) in f.read(4096)
     try:
-        build_xiv.program_meta(exe, name)
+        build_posix.program_meta(exe, name)
         return True
     except SystemExit:
         return False
@@ -108,7 +108,7 @@ def build(name, exe):
         log('building %s for %s' % (name, exe))
         cmd = ['xivboot', '--exe', exe] if name == 'ffxivgame' else ['exe', '--exe', exe, '--name', name]
         window = progress_window(WHAT[name])
-        p = subprocess.Popen([sys.executable, os.path.join(HERE, 'build_xiv.py')] + cmd, cwd=ROOT, text=True,
+        p = subprocess.Popen([sys.executable, os.path.join(HERE, 'build_posix.py')] + cmd, cwd=ROOT, text=True,
                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=dict(os.environ, XIV_PROGRESS='1'))
         with open(LOG, 'a') as out:
             for line in p.stdout:
@@ -197,7 +197,7 @@ def main():
     os.makedirs(os.path.dirname(LOG), exist_ok=True)
     start_watcher(install)
     if not current(name, exe):
-        build_xiv.program_meta(exe, name) if name != 'ffxivgame' else None  # says so when no address map
+        build_posix.program_meta(exe, name) if name != 'ffxivgame' else None  # says so when no address map
         build(name, exe)
     if rest and (tick() - started) & 0xFFFFFFFF > 30000:
         rest = [restamp(rest[0], started)] + rest[1:]
@@ -206,7 +206,7 @@ def main():
         if rest:
             env['XIV_ARGS'] = rest[0]
         env['XIV_TICK'] = hex(tick())  # the game's clock starts at the system's, the argument's window
-        os.execve(os.path.join(ROOT, build_xiv.XIV_APP, 'Contents', 'MacOS', 'xivboot'), ['xivboot', exe], env)
+        os.execve(os.path.join(ROOT, build_posix.XIV_APP, 'Contents', 'MacOS', 'xivboot'), ['xivboot', exe], env)
     os.execv(os.path.join(ROOT, 'build', 'bin', name), [name, exe] + rest)
 
 

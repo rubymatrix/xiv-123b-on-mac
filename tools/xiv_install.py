@@ -23,7 +23,7 @@ keeps them.
 runs an install in folders of its own (XIV_DOCUMENTS) and signs in by script (XIV_WEB_SCRIPT).
 
 It makes .venv with the recompiler's Python packages on its first run. Clang comes from Xcode's
-command line tools; install.command gets them first when missing. The install is the player's own disc; nothing from it
+command line tools; install.sh gets them first when missing. The install is the player's own disc; nothing from it
 is copied into this checkout.
 """
 import argparse
@@ -37,7 +37,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
-import build_xiv  # noqa: E402
+import build_posix  # noqa: E402
 import thirdparty  # noqa: E402
 
 DEFAULT_INSTALL = os.path.expanduser('~/Library/Application Support/FFXIV1_0/FINAL FANTASY XIV')
@@ -138,13 +138,13 @@ def fetch_cert(server):
 
 def make_app(app_dir, install, server, cert, account_url, test_env):
     """The app is a launcher: it starts ffxivboot (xiv_run.py) with the server's settings. The game
-    runs from its own bundle in build/ (build_xiv.py), so macOS sees a game when it runs."""
+    runs from its own bundle in build/ (build_posix.py), so macOS sees a game when it runs."""
     APP = os.path.join(app_dir, 'FINAL FANTASY XIV.app')
     macos = os.path.join(APP, 'Contents', 'MacOS')
     os.makedirs(macos, exist_ok=True)
     plist = dict(APP_PLIST)
     # ffxivboot.exe's icon, as the retail shortcut showed it
-    if build_xiv.exe_icns(os.path.join(install, 'ffxivboot.exe'), os.path.join(APP, 'Contents', 'Resources', 'AppIcon.icns')):
+    if build_posix.exe_icns(os.path.join(install, 'ffxivboot.exe'), os.path.join(APP, 'Contents', 'Resources', 'AppIcon.icns')):
         plist['CFBundleIconFile'] = 'AppIcon'
     with open(os.path.join(APP, 'Contents', 'Info.plist'), 'wb') as f:
         plistlib.dump(plist, f)
@@ -179,7 +179,7 @@ def main():
     ap.add_argument('--test-env', action='append', default=[], metavar='KEY=VALUE', help=argparse.SUPPRESS)
     a = ap.parse_args()
     in_venv()
-    caller = os.environ.get('XIV_CALLER_DIR', os.getcwd())  # install.command runs this from the sources
+    caller = os.environ.get('XIV_CALLER_DIR', os.getcwd())  # install.sh runs this from the sources
     here = lambda p: p and os.path.join(caller, os.path.expanduser(p))
     a.install_dir, a.patch_cert, a.disc = here(a.install_dir), here(a.patch_cert), here(a.disc)
     install = os.path.abspath(a.install_dir)
@@ -198,11 +198,11 @@ def main():
         exe = os.path.join(install, name + '.exe')
         if not os.path.exists(exe):
             continue  # the patches bring it
-        if build_xiv.program_current(exe, name):
+        if build_posix.program_current(exe, name):
             print('%s: ready' % name)
             continue
         print('%s: translating and compiling (a few minutes)' % name)
-        build_xiv.program(exe, name, False, [])
+        build_posix.program(exe, name, False, [])
     game = os.path.join(install, 'ffxivgame.exe')
     if os.path.exists(game):
         print('ffxivgame: built when it is first started (after patching to 1.23b)')
