@@ -103,6 +103,7 @@ void xiv_fiber_entry(Fiber* f)
     guest_call(f->start, 1, a);
     /* a fiber routine that returns ends its thread (ExitThread) */
     rt_log("[recomp] fiber %08x returned: ending its thread\n", f->guest);
+    f->gt = NULL; /* the thread exit frees it */
     k_thread_exit(0);
     for (;;)
         plat_sleep_ms(1000);
@@ -159,6 +160,13 @@ static uint32_t create(uint32_t reserve, uint32_t start, uint32_t param)
     uint32_t size = reserve > (1u << 20) ? (reserve + 0xFFFFu) & ~0xFFFFu : (1u << 20);
     GThread* t = (GThread*)calloc(1, sizeof *t);
     t->stack_lo = gwin_alloc(size);
+    if (!t->stack_lo)
+    {
+        rt_log("[recomp] CreateFiber: no room for a %u KB guest stack\n", size >> 10);
+        free(t);
+        f->deleted = 1;
+        return 0;
+    }
     t->stack_hi = t->stack_lo + size;
     t->teb = owner->teb;
     t->tls = owner->tls;
@@ -182,7 +190,7 @@ static void sh_SwitchToFiber(Guest* g)
     uint32_t teb = me->teb;
     Fiber* cur = fiber(rd32(teb + 0x10));
     Fiber* to = fiber(ARG(0));
-    if (!to || to == cur)
+    if (!to || to == cur || !to->gt)
         RET(0, 1);
     if (!cur)
     {
@@ -222,6 +230,14 @@ static void sh_DeleteFiber(Guest* g)
         munmap(f->stack, HOST_STACK);
         f->stack = NULL;
         f->started = 0; /* the object stays valid for the game's reads */
+    }
+    /* Windows frees a deleted fiber's stack. Kept, each fiber the job system made held 1 MB of the
+     * guest window until CreateFiber found no room left and the new fiber ran on address 0. */
+    if (f && !f->running && f->start && f->gt)
+    {
+        gwin_release(f->gt->stack_lo);
+        free(f->gt);
+        f->gt = NULL;
     }
     if (f)
         f->deleted = 1;

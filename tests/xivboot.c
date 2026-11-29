@@ -395,6 +395,11 @@ int main(int argc, char** argv)
         sigaction(SIGTERM, &sa, NULL);
         sigaction(SIGHUP, &sa, NULL);
     }
+    /* SDL's HIDAPI pads re-list every HID device on this thread while holding the joystick lock.
+     * Opening one can block in IOKit for good, and the game thread's XInputGetState then waits on
+     * that lock forever. macOS's GameController backend still serves Xbox and PlayStation pads;
+     * SDL_JOYSTICK_HIDAPI=1 in the environment turns HIDAPI back on. */
+    SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD))
         printf("SDL_Init: %s\n", SDL_GetError());
     app_icon_from_image(rt_image_base); /* the Dock shows the exe's own icon (app_icon.m) */
