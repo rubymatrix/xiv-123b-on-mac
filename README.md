@@ -24,7 +24,7 @@ It plays on 1.23b private servers such as
 with your server in place of `<host>`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/rubymatrix/xiv-on-anything/main/install.sh | bash -s -- --server <host>
+curl -fsSL https://raw.githubusercontent.com/on-anything/xiv-on-anything/main/install.sh | bash -s -- --server <host>
 ```
 
 The [install guide](docs/install.md) walks through it. On other devices, find yours under
