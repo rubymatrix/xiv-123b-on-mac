@@ -8,7 +8,7 @@ the address of a 1.23b server.
 Mount the disc, then paste into Terminal, with your server in place of `<host>`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/on-anything/xiv-on-anything/main/install.sh | bash -s -- --server <host>
+curl -fsSL https://raw.githubusercontent.com/ff-on-anything/xiv-on-anything/main/install.sh | bash -s -- --server <host>
 ```
 
 It copies the game off the disc, rebuilds it for your Mac, and puts **FINAL FANTASY XIV.app** in

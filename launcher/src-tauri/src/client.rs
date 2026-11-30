@@ -1,6 +1,6 @@
 //! The recompiled client (xivboot), built on the player's machine from their own install.
 //!
-//! The client's sources are XIV on Anything (on-anything/xiv-on-anything). Its `runtime.json` holds
+//! The client's sources are XIV on Anything (ff-on-anything/xiv-on-anything). Its `runtime.json` holds
 //! the client's own version, raised whenever main changes what a built client does. Each build
 //! leaves a stamp beside xivboot (`build/runtime.json`). Before Play the launcher reads main's
 //! `runtime.json` and rebuilds when the stamp differs or is missing. `min_launcher` names the oldest
@@ -27,14 +27,15 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-pub const REPO: &str = "https://github.com/on-anything/xiv-on-anything.git";
+pub const REPO: &str = "https://github.com/ff-on-anything/xiv-on-anything.git";
 pub const BRANCH: &str = "main";
 /// main's newest commit as a bare SHA. runtime.json at that commit is never stale, where the
 /// branch's raw file can be served from a cache for minutes after a push.
-const MAIN_SHA_URL: &str = "https://api.github.com/repos/on-anything/xiv-on-anything/commits/main";
+const MAIN_SHA_URL: &str =
+    "https://api.github.com/repos/ff-on-anything/xiv-on-anything/commits/main";
 /// runtime.json at a commit ({} is the SHA), or at the branch when the API cannot be reached
 const MANIFEST_AT: &str =
-    "https://raw.githubusercontent.com/on-anything/xiv-on-anything/{}/runtime.json";
+    "https://raw.githubusercontent.com/ff-on-anything/xiv-on-anything/{}/runtime.json";
 
 /// Where the sources are, and whether the launcher owns them (fetches into them).
 pub struct Source {
