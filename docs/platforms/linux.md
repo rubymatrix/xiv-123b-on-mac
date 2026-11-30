@@ -3,8 +3,8 @@
 Planned. Not buildable yet.
 
 What exists: the POSIX platform layer (`runtime/portable/plat_posix.c`), SDL3 for windows, input
-and sound, and the Vulkan back end (`runtime/portable/gfx/gfx9_vulkan.c`) that Android already
-runs.
+and sound, the Vulkan back end (`runtime/portable/gfx/gfx9_vulkan.c`) that Android already
+runs, and the OpenGL back end (`gfx9_gl.c`) for GPUs without Vulkan ([../renderers.md](../renderers.md)).
 
 What is missing:
 

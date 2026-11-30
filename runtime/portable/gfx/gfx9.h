@@ -1,6 +1,7 @@
 /*
  * The graphics back end under the Direct3D 9 front end (d3d9.c). Back ends:
- * Metal (gfx9_metal.m), Vulkan (gfx9_vulkan.c) and none (gfx9_null.c).
+ * Metal (gfx9_metal.m), Vulkan (gfx9_vulkan.c), OpenGL (gfx9_gl.c) and none
+ * (gfx9_null.c).
  *
  * d3d9.c keeps every D3D9 rule: COM objects, device state, what a lock
  * returns. It hands this layer resolved work: textures to create and fill,
@@ -35,6 +36,8 @@ enum { G9_USE_SAMPLE, G9_USE_RT, G9_USE_DEPTH };
 
 /* --- device ------------------------------------------------------------------------------------ */
 
+/* The SDL_WindowFlags the game's window is made with (SDL_WINDOW_OPENGL for GL). */
+extern const uint64_t g9_window_flags;
 /* Brings the GPU up on an SDL window. 0 on failure. */
 int g9_init(void *sdl_window, int vsync);
 /* The window's drawable size changed (Reset). */

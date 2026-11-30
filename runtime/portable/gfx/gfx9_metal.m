@@ -601,6 +601,8 @@ static int layer_synced(void)
 #endif
 }
 
+const uint64_t g9_window_flags;
+
 int g9_init(void *sdl_window, int vsync)
 {
 	@autoreleasepool {

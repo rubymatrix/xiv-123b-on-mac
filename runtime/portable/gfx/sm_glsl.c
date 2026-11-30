@@ -178,6 +178,7 @@ typedef struct Ctx {
 	int depth; /* indentation */
 	int loops; /* nesting, for unique loop variables */
 	int inline_depth;
+	int dialect; /* SM_GLSL_VK, SM_GLSL_GL or SM_GLSL_ES */
 } Ctx;
 
 static void emit(Ctx *c, const char *fmt, ...)
@@ -1231,15 +1232,36 @@ static void translate_range(Ctx *c, unsigned from, unsigned to)
 static void prelude(Ctx *c)
 {
 	int pixel = c->info->pixel;
-	emit(c, "#version 450\n\n");
-	emit(c,
-	     "layout(std140, set = %d, binding = %d) uniform %s { vec4 c[%u]; ivec4 ci[16]; uvec4 cb[4]; };\n",
-	     SM_GLSL_SET_UBO, pixel ? SM_GLSL_UBO_PS : SM_GLSL_UBO_VS,
-	     pixel ? "SmPs" : "SmVs", nconst(c));
-	emit(c,
-	     "layout(std140, set = %d, binding = %d) uniform SmAux { vec4 half_pixel; vec4 alpha_ref; vec4 lod_bias[4]; "
-	     "vec4 clip[6]; uvec4 clip_on; vec4 rscale; } aux;\n",
-	     SM_GLSL_SET_UBO, SM_GLSL_UBO_AUX);
+	if (c->dialect == SM_GLSL_VK) {
+		emit(c, "#version 450\n\n");
+		emit(c,
+		     "layout(std140, set = %d, binding = %d) uniform %s { vec4 c[%u]; ivec4 ci[16]; uvec4 cb[4]; };\n",
+		     SM_GLSL_SET_UBO, pixel ? SM_GLSL_UBO_PS : SM_GLSL_UBO_VS,
+		     pixel ? "SmPs" : "SmVs", nconst(c));
+		emit(c,
+		     "layout(std140, set = %d, binding = %d) uniform SmAux { vec4 half_pixel; vec4 alpha_ref; vec4 lod_bias[4]; "
+		     "vec4 clip[6]; uvec4 clip_on; vec4 rscale; } aux;\n",
+		     SM_GLSL_SET_UBO, SM_GLSL_UBO_AUX);
+	} else {
+		/* GL: no descriptor sets; the host binds blocks and samplers by name. Both stages'
+		 * blocks share one namespace in a program, so the members carry the stage. */
+		if (c->dialect == SM_GLSL_ES)
+			emit(c,
+			     "#version 300 es\nprecision highp float;\nprecision highp int;\n"
+			     "precision highp sampler2D;\nprecision highp sampler3D;\n"
+			     "precision highp samplerCube;\nprecision highp sampler2DShadow;\n\n");
+		else
+			emit(c, "#version 410 core\n\n");
+		const char *st = pixel ? "ps" : "vs";
+		emit(c,
+		     "layout(std140) uniform %s { vec4 %s_c[%u]; ivec4 %s_ci[16]; uvec4 %s_cb[4]; };\n"
+		     "#define c %s_c\n#define ci %s_ci\n#define cb %s_cb\n",
+		     pixel ? "SmPs" : "SmVs", st, nconst(c), st, st, st, st,
+		     st);
+		emit(c,
+		     "layout(std140) uniform SmAux { vec4 half_pixel; vec4 alpha_ref; vec4 lod_bias[4]; "
+		     "vec4 clip[6]; uvec4 clip_on; vec4 rscale; } aux;\n");
+	}
 	for (unsigned s = 0; s < 16; ++s) {
 		unsigned type = c->info->sampler[s];
 		if (!type)
@@ -1254,9 +1276,15 @@ static void prelude(Ctx *c)
 				 type == 4 ? "sampler3D" :
 				 shadow	   ? "sampler2DShadow" :
 					     "sampler2D";
-		emit(c, "layout(set = %d, binding = %d) uniform %s s%u;\n",
-		     SM_GLSL_SET_TEX,
-		     pixel ? SM_GLSL_TEX_PS(s) : SM_GLSL_TEX_VS(s), tt, s);
+		if (c->dialect == SM_GLSL_VK)
+			emit(c,
+			     "layout(set = %d, binding = %d) uniform %s s%u;\n",
+			     SM_GLSL_SET_TEX,
+			     pixel ? SM_GLSL_TEX_PS(s) : SM_GLSL_TEX_VS(s), tt,
+			     s);
+		else /* named for the stage: unit SM_GLSL_TEX_PS/VS(s) */
+			emit(c, "uniform %s %s%u;\n#define s%u %s%u\n", tt,
+			     pixel ? "sp" : "sv", s, s, pixel ? "sp" : "sv", s);
 	}
 	emit(c, "\n");
 	/* D3D9 hardware gives pow(x, 0) = 1, 0^0 included (pow(0, 0) is undefined in GLSL) */
@@ -1323,6 +1351,19 @@ static int varying(Ctx *c, unsigned usage, unsigned index)
 	return l;
 }
 
+/*
+ * One varying. Vulkan matches the stages by location; GL ES 3.0 only by name,
+ * so in GL both stages name it vr<location> and the stage's own name is a macro.
+ */
+static void varying_decl(Ctx *c, int loc, const char *dir, const char *name)
+{
+	if (c->dialect == SM_GLSL_VK)
+		emit(c, "layout(location = %d) %s vec4 %s;\n", loc, dir, name);
+	else
+		emit(c, "%s vec4 vr%d;\n#define %s vr%d\n", dir, loc, name,
+		     loc);
+}
+
 /* the vs_extra semantics not already written */
 static int extra_needed(const Ctx *c, const SmDecl *d)
 {
@@ -1353,10 +1394,10 @@ static void vertex_program(Ctx *c)
 		if (c->in_used[r]) {
 			unsigned k = c->opts ? c->opts->attr_int[r] : 0;
 			emit(c, "layout(location = %u) in %s vin%u;\n", r,
-			     k == 1 ? "ivec4" :
-			     k == 2 ? "uvec4" :
-			     k >= 3 ? "uint" :
-				      "vec4",
+			     k == 1	      ? "ivec4" :
+			     k == 2	      ? "uvec4" :
+			     k == 3 || k == 4 ? "uint" :
+						"vec4",
 			     r);
 		}
 	for (unsigned r = 0; r < 16; ++r)
@@ -1381,18 +1422,21 @@ static void vertex_program(Ctx *c)
 		if ((d->usage == SM_POSITION && d->index == 0) ||
 		    d->usage == SM_PSIZE)
 			continue;
-		emit(c, "layout(location = %d) out vec4 o_%s;\n",
-		     varying(c, d->usage, d->index),
-		     semantic(d->usage, d->index, name));
+		char vn[32];
+		snprintf(vn, sizeof vn, "o_%s",
+			 semantic(d->usage, d->index, name));
+		varying_decl(c, varying(c, d->usage, d->index), "out", vn);
 	}
 	if (c->opts)
 		for (unsigned i = 0; i < c->opts->nvs_extra; ++i) {
 			const SmDecl *d = &c->opts->vs_extra[i];
-			if (extra_needed(c, d))
-				emit(c,
-				     "layout(location = %d) out vec4 o_%s;\n",
-				     varying(c, d->usage, d->index),
-				     semantic(d->usage, d->index, name));
+			if (extra_needed(c, d)) {
+				char vn[32];
+				snprintf(vn, sizeof vn, "o_%s",
+					 semantic(d->usage, d->index, name));
+				varying_decl(c, varying(c, d->usage, d->index),
+					     "out", vn);
+			}
 		}
 	emit(c,
 	     "#ifndef SM_NO_CLIP_DISTANCE\nout float gl_ClipDistance[6];\n#endif\n\n");
@@ -1420,6 +1464,8 @@ static void vertex_program(Ctx *c)
 			     "    v[%u] = vec4(max(vec3(ivec3(uvec3(vin%u, vin%u >> 10, vin%u >> 20) << 22) >> 22) / 511.0, "
 			     "-1.0), 1.0);\n",
 			     r, r, r, r);
+		else if (k == SM_ATTR_BGRA)
+			emit(c, "    v[%u] = vin%u.zyxw;\n", r, r);
 		else
 			emit(c, "    v[%u] = vec4(vin%u);\n", r, r);
 	}
@@ -1476,6 +1522,10 @@ static void vertex_program(Ctx *c)
 	/* D3D9's pixel centres: the half-pixel shift Direct3D 10+ and Vulkan do not have; then Vulkan's
      * clip space, whose y points down */
 	emit(c, "    pos.xy += aux.half_pixel.xy * pos.w;\n");
+	if (c->dialect !=
+	    SM_GLSL_VK) /* GL's -1..1 depth unless glClipControl */
+		emit(c,
+		     "#ifdef SM_GL_DEPTH_NEG1\n    pos.z = 2.0 * pos.z - pos.w;\n#endif\n");
 	emit(c, "    gl_Position = vec4(pos.x, -pos.y, pos.z, pos.w);\n");
 	emit(c, "}\n");
 }
@@ -1494,11 +1544,11 @@ static void pixel_program(Ctx *c)
 					continue;
 				int l = varying(c, d->usage, d->index);
 				if (l >= 0 && !(declared >> l & 1)) {
-					emit(c,
-					     "layout(location = %d) in vec4 i_%s;\n",
-					     l,
-					     semantic(d->usage, d->index,
-						      name));
+					char vn[32];
+					snprintf(vn, sizeof vn, "i_%s",
+						 semantic(d->usage, d->index,
+							  name));
+					varying_decl(c, l, "in", vn);
 					declared |= 1u << l;
 					info->in[info->nin++] = *d;
 				}
@@ -1506,18 +1556,21 @@ static void pixel_program(Ctx *c)
 	} else {
 		for (unsigned r = 0; r < 2; ++r)
 			if (c->in_used[r]) {
-				emit(c,
-				     "layout(location = %d) in vec4 i_color%u;\n",
-				     sm_glsl_location(SM_COLOR, r), r);
+				char vn[32];
+				snprintf(vn, sizeof vn, "i_color%u", r);
+				varying_decl(c, sm_glsl_location(SM_COLOR, r),
+					     "in", vn);
 				info->in[info->nin++] =
 					(SmDecl){ SM_COLOR, (uint8_t)r,
 						  (uint8_t)r, 1 };
 			}
 		for (unsigned r = 0; r < 8; ++r)
 			if (c->tex_used[r]) {
-				emit(c,
-				     "layout(location = %d) in vec4 i_texcoord%u;\n",
-				     sm_glsl_location(SM_TEXCOORD, r), r);
+				char vn[32];
+				snprintf(vn, sizeof vn, "i_texcoord%u", r);
+				varying_decl(c,
+					     sm_glsl_location(SM_TEXCOORD, r),
+					     "in", vn);
 				info->in[info->nin++] =
 					(SmDecl){ SM_TEXCOORD, (uint8_t)r,
 						  (uint8_t)r, 1 };
@@ -1605,6 +1658,15 @@ size_t sm_glsl_translate(const uint32_t *tokens, size_t ntokens,
 			 const SmOpts *opts, SmInfo *info, char *out,
 			 size_t cap, char *err, size_t errcap)
 {
+	return sm_glsl_translate_dialect(tokens, ntokens, opts, info, out, cap,
+					 err, errcap, SM_GLSL_VK);
+}
+
+size_t sm_glsl_translate_dialect(const uint32_t *tokens, size_t ntokens,
+				 const SmOpts *opts, SmInfo *info, char *out,
+				 size_t cap, char *err, size_t errcap,
+				 int dialect)
+{
 	static Ctx
 		ctx; /* large: the instruction array (callers serialise translations) */
 	Ctx *c = &ctx;
@@ -1617,6 +1679,7 @@ size_t sm_glsl_translate(const uint32_t *tokens, size_t ntokens,
 	c->cap = cap;
 	c->err = err;
 	c->errcap = errcap;
+	c->dialect = dialect;
 	if (err && errcap)
 		err[0] = 0;
 	if (!ntokens)

@@ -101,7 +101,26 @@ if os.environ.get('XIV_GFX') == 'vulkan':
     BREW = os.environ.get('HOMEBREW_PREFIX', '/opt/homebrew')
     HOST = [s for s in HOST if s != 'runtime/portable/gfx/gfx9_metal.m'] + ['runtime/portable/gfx/sm_glsl.c', 'runtime/portable/gfx/gfx9_vulkan.c']
     GFX_CFLAGS = ['-idirafter', BREW + '/include']
-    GFX_LIBS += ['-L' + BREW + '/lib', '-lvulkan', '-lglslang', '-lglslang-default-resource-limits']
+    GFX_LIBS += ['-L' + BREW + '/lib', '-lvulkan']
+    # glslang: Homebrew's shared library, or a static build (cmake's default,
+    # in /usr/local) that needs its parts and the C++ library linked too
+    for d in (BREW + '/lib', '/usr/local/lib'):
+        if os.path.exists(d + '/libglslang.dylib'):
+            GFX_LIBS += ['-L' + d, '-lglslang', '-lglslang-default-resource-limits']
+            break
+        if os.path.exists(d + '/libglslang.a'):
+            GFX_LIBS += ['-L' + d, '-lglslang', '-lglslang-default-resource-limits', '-lMachineIndependent',
+                         '-lGenericCodeGen', '-lOSDependent', '-lSPIRV', '-lSPIRV-Tools-opt', '-lSPIRV-Tools', '-lc++']
+            if os.path.exists(d + '/libOGLCompiler.a'):  # older glslang keeps its process setup there
+                GFX_LIBS.insert(GFX_LIBS.index('-lOSDependent'), '-lOGLCompiler')
+            if not os.path.exists(BREW + '/include/glslang'):
+                GFX_CFLAGS += ['-idirafter', os.path.dirname(d) + '/include']
+            break
+# XIV_GFX=gl: the OpenGL back end (gfx9_gl.c, shaders by sm_glsl.c's GL
+# dialect), as Linux, Windows and Android devices without Vulkan run it. On
+# the Mac it runs on Apple's OpenGL 4.1; no other libraries are needed.
+if os.environ.get('XIV_GFX') == 'gl':
+    HOST = [s for s in HOST if s != 'runtime/portable/gfx/gfx9_metal.m'] + ['runtime/portable/gfx/sm_glsl.c', 'runtime/portable/gfx/gfx9_gl.c']
 # the game opened from Finder: its folder and the sign-in window (platforms/macos/mac_signin.m), with ARC
 SIGNIN = ['platforms/macos/mac_signin.m', 'host/signin/signin_core.m', 'host/xiv_args.c']
 SIGNIN_LIBS = ['-framework', 'AppKit', '-framework', 'Security']

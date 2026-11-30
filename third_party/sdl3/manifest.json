@@ -20,7 +20,8 @@
  ],
  "weak_frameworks": [
   "UniformTypeIdentifiers",
-  "CoreHaptics"
+  "CoreHaptics",
+  "OpenGL"
  ],
  "groups": [
   {

@@ -27,6 +27,7 @@ struct G9Shader {
 	uint32_t ntokens;
 };
 
+const uint64_t g9_window_flags;
 void (*g9_pace_hook)(uint32_t fps);
 
 /* the navmesh overlay (navdraw.c, compiled into the Metal back end): nothing to draw it on */

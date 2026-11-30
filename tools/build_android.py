@@ -16,6 +16,8 @@ docs/platforms/android-dev.md.
 
 The renderer is gfx9_vulkan.c, with shaders from sm_glsl.c through glslang
 (docs/platforms/android-dev.md, milestone 2). Environment:
+- XIV_GFX=gl builds with gfx9_gl.c instead (OpenGL ES 3.0, for devices whose
+  Vulkan driver is missing or broken).
 - XIV_GFX=null builds with gfx9_null.c instead, which draws nothing.
 - XIV_ANDROID_GUEST_BASE=<hex>|none: the guest window's fixed address
   (default: build_posix.py's). none builds without RT_GUEST_FIXED.
@@ -46,8 +48,10 @@ NATIVE = ['-fPIC', '-ffixed-x18']  # Android keeps x18 (the shadow call stack)
 SDL_INCLUDE = str(SDL / 'include')
 SDL_LIB = str(CACHE / 'sdl-build')
 GLSLANG = CACHE / 'glslang-install'  # android_deps.py
-VULKAN = os.environ.get('XIV_GFX') != 'null'
-BACKENDS = ('runtime/portable/gfx/gfx9_null.c', 'runtime/portable/gfx/gfx9_vulkan.c', 'runtime/portable/gfx/sm_glsl.c')
+GLES = os.environ.get('XIV_GFX') == 'gl'
+VULKAN = os.environ.get('XIV_GFX') not in ('null', 'gl')
+BACKENDS = ('runtime/portable/gfx/gfx9_null.c', 'runtime/portable/gfx/gfx9_vulkan.c', 'runtime/portable/gfx/gfx9_gl.c',
+            'runtime/portable/gfx/sm_glsl.c')
 # glslang's static libraries, users before what they use
 GLSLANG_LIBS = ['-lglslang', '-lglslang-default-resource-limits', '-lMachineIndependent', '-lGenericCodeGen',
                 '-lOSDependent', '-lSPIRV', '-lSPIRV-Tools-opt', '-lSPIRV-Tools']
@@ -132,6 +136,8 @@ def lib(exe):
     if VULKAN:
         host += ['runtime/portable/gfx/sm_glsl.c', 'runtime/portable/gfx/gfx9_vulkan.c']
         ours += ['-I', str(GLSLANG / 'include')]
+    elif GLES:
+        host += ['runtime/portable/gfx/sm_glsl.c', 'runtime/portable/gfx/gfx9_gl.c']
     else:
         host += ['runtime/portable/gfx/gfx9_null.c']
     objs += compile_all(portable + host, 'runtime', ours)

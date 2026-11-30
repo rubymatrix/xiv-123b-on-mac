@@ -7,6 +7,6 @@ runtime on Windows:
 
 - `runtime/portable/plat_win.c`: threads, memory and the fixed guest window on Windows
   (`plat.h`'s interface, as `plat_posix.c` gives it on macOS, iOS and Android)
-- a renderer: the Vulkan back end, or a Direct3D 12 one behind `gfx9.h`
+- a renderer: the Vulkan back end, with the OpenGL one as the fallback ([../renderers.md](../renderers.md))
 - a build: clang (llvm-mingw or clang-cl) in a `tools/build_windows.py`
 - a launcher installer that builds the client on the player's machine

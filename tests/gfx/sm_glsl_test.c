@@ -14,6 +14,9 @@
  *   - every vertex input fed as an integer kind in turn;
  *   - an extra varying.
  *
+ * SM_GLSL_DIALECT=gl or es writes desktop GLSL 4.10 or GLSL ES 3.00 instead
+ * of Vulkan's GLSL.
+ *
  * The pixel shaders' inputs and the vertex shaders' outputs are checked
  * against the varying locations, so any pair links.
  */
@@ -25,6 +28,7 @@
 #include "sm_glsl.h"
 
 static char g_out[1 << 20];
+static int g_dialect = SM_GLSL_VK; /* SM_GLSL_DIALECT=gl or es */
 
 static int write_file(const char *dir, const char *name, const char *ext,
 		      const char *text, size_t len)
@@ -44,8 +48,9 @@ static int translate(const uint32_t *tok, size_t nt, const SmOpts *o,
 		     SmInfo *info)
 {
 	char err[256], ext[32];
-	size_t len = sm_glsl_translate(tok, nt, o, info, g_out, sizeof g_out,
-				       err, sizeof err);
+	size_t len = sm_glsl_translate_dialect(tok, nt, o, info, g_out,
+					       sizeof g_out, err, sizeof err,
+					       g_dialect);
 	if (!len) {
 		printf("FAIL %s%s: %s\n", name, variant, err);
 		return 0;
@@ -64,6 +69,11 @@ int main(int argc, char **argv)
 		return 2;
 	}
 	int opts = argc > 3 && !strcmp(argv[3], "--opts");
+	const char *dl = getenv("SM_GLSL_DIALECT");
+	if (dl && !strcmp(dl, "gl"))
+		g_dialect = SM_GLSL_GL;
+	else if (dl && !strcmp(dl, "es"))
+		g_dialect = SM_GLSL_ES;
 	DIR *d = opendir(argv[1]);
 	if (!d)
 		return perror(argv[1]), 2;

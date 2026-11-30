@@ -26,11 +26,14 @@ from you:
 - **Android**: Vulkan renderer (`gfx9_vulkan.c`, shaders through `sm_glsl.c` and glslang), touch
   controls, sign-in screen. About 24 fps in the world on a Pixel 6a. Developer notes:
   [android-dev.md](android-dev.md).
-- **Linux and Steam Deck**: the pieces exist (the POSIX platform layer, the Vulkan back end, SDL3),
+- **Renderers** for every port: [../renderers.md](../renderers.md). Vulkan and OpenGL cover Linux,
+  Windows and Android; every shader in the game translates for both.
+- **Linux and Steam Deck**: the pieces exist (the POSIX platform layer, the Vulkan and OpenGL back
+  ends, SDL3),
   but `tools/build_posix.py` only targets macOS today. Next: a Linux target in it (x86_64 and
   ARM64, no `-mcpu=apple-m1`, no Mac frameworks), then a launcher AppImage.
-- **Windows**: needs `plat_win.c` (threads, memory, the fixed guest window) and a Direct3D 12 or
-  Vulkan back end on Windows. Not started.
+- **Windows**: needs `plat_win.c` (threads, memory, the fixed guest window). The Vulkan and OpenGL
+  back ends are ready for it. Not started.
 
 ## Common to every build from source
 

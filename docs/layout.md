@@ -13,8 +13,9 @@ runtime/portable/    64-bit hosts: plat.h (+ plat_posix.c), gwin (guest window, 
                      k32_launch.c the launcher programs'), kobj, reg, ole, pe (image loader), thunk
                      (imports -> shims), user32 + input + autoinput + dinput + dsound + xaudio2 (SDL3),
                      ws2 (sockets), winhttp, d3d9 + d3dx9 (the D3D9 front end)
-  gfx/               the back ends behind gfx9.h: gfx9_metal.m + sm_msl.c (Metal), gfx9_vulkan.c +
-                     sm_glsl.c (Vulkan: Android, Linux, MoltenVK), gfx9_null.c; navdraw (the navmesh
+  gfx/               the back ends behind gfx9.h (docs/renderers.md): gfx9_metal.m + sm_msl.c (Metal),
+                     gfx9_vulkan.c + sm_glsl.c (Vulkan), gfx9_gl.c + gfx9_gl_api.h (OpenGL and GL ES),
+                     gfx9_texconv.h (upload conversions they share), gfx9_null.c; navdraw (the navmesh
                      overlay), upscalers, touch-control drawing
 host/                the game host: xivboot.c (the game), xivexe.c (the launcher programs: ffxivboot,
                      ffxivlogin, ffxivupdater); xiv_ui, xiv_native, xiv_probe, xiv_groundsnap,
@@ -27,7 +28,8 @@ platforms/           each port's own code and packaging (guides: docs/platforms/
                      (the launcher programs' dialogs and login page)
   ios/               xivboot_ios.c (entry), ios_signin.m, ios_power.m (the frame cap), ios_icon.m
   android/           xivboot_android.c (entry), app/ (manifest, MainActivity, SignInActivity)
-tests/               runtime/ (sse_test.c), gfx/ (shader translator tests, metal_compile.m)
+tests/               runtime/ (sse_test.c), gfx/ (shader translator tests, metal_compile.m,
+                     sm_gl_compile.c)
 tools/               the build: build_posix.py (macOS; Linux to come), build_ios.py, build_android.py
                      with android_deps.py, android_toolchain.py, android_icon.py; thirdparty.py
                      (builds third_party/), vendor.py (refreshes it);

@@ -466,10 +466,10 @@
 /* #undef SDL_VIDEO_RENDER_PRIVATE */
 
 /* Enable OpenGL support */
-/* #undef SDL_VIDEO_OPENGL */
+#define SDL_VIDEO_OPENGL 1
 /* #undef SDL_VIDEO_OPENGL_ES */
 /* #undef SDL_VIDEO_OPENGL_ES2 */
-/* #undef SDL_VIDEO_OPENGL_CGL */
+#define SDL_VIDEO_OPENGL_CGL 1
 /* #undef SDL_VIDEO_OPENGL_GLX */
 /* #undef SDL_VIDEO_OPENGL_WGL */
 /* #undef SDL_VIDEO_OPENGL_EGL */

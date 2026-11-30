@@ -22,6 +22,7 @@
 #include <TargetConditionals.h>
 #endif
 
+#include "gfx9.h"
 #include "gthread.h"
 #include "gwin.h"
 #include "input.h"
@@ -1120,7 +1121,7 @@ static void sh_CreateWindowExA(Guest *g)
 		SDL_SetWindowTitle(w->sdl, ARG(2) ? ARGS(2) : "");
 		SDL_SetWindowSize(w->sdl, w->w, w->h);
 	} else {
-		SDL_WindowFlags flags = SDL_WINDOW_HIDDEN;
+		SDL_WindowFlags flags = SDL_WINDOW_HIDDEN | g9_window_flags;
 #if defined(__ANDROID__)
 		flags |=
 			SDL_WINDOW_FULLSCREEN; /* Android's immersive mode: no status or navigation bar over the game */

@@ -115,3 +115,29 @@ int sm_glsl_info(const uint32_t *tokens, size_t ntokens, SmInfo *info);
 size_t sm_glsl_translate(const uint32_t *tokens, size_t ntokens,
 			 const SmOpts *opts, SmInfo *info, char *out,
 			 size_t cap, char *err, size_t errcap);
+
+/*
+ * The output language: Vulkan GLSL 450 (what sm_glsl_translate gives), desktop
+ * GLSL 4.10 core, or GLSL ES 3.00. The GL forms have no descriptor sets:
+ *   uniform blocks  SmVs, SmPs and SmAux (std140, as above); the host gives
+ *                   them binding points with glUniformBlockBinding
+ *   samplers        pixel s# is "sp#", vertex s# "sv#"; the host points each at
+ *                   texture unit SM_GLSL_TEX_PS(s) or SM_GLSL_TEX_VS(s)
+ *   varyings        "vr<location>" in both stages (ES 3.0 links by name), so any pair links
+ *   vertex inputs   layout(location = #), as in Vulkan
+ * The host prepends nothing; it may compile with these defined (after #version,
+ * so it splices them in after the first line):
+ *   SM_NO_CLIP_DISTANCE  no user clip planes (GLES without EXT_clip_cull_distance)
+ *   SM_GL_DEPTH_NEG1     map D3D's 0..1 clip z to GL's -1..1 (no glClipControl)
+ * Positions, y and winding are as in Vulkan: gl_Position.y is negated, so row 0 of
+ * every target is D3D's top row and only the present flips. GL's window y points
+ * up where Vulkan's points down, so D3D's clockwise front faces are GL_CCW.
+ */
+enum { SM_GLSL_VK, SM_GLSL_GL, SM_GLSL_ES };
+/* SmOpts.attr_int for a D3DCOLOR input fed as RGBA8 (GLES has no BGRA vertex format): the shader
+ * swaps red and blue back. sm_glsl.c only. */
+#define SM_ATTR_BGRA 5
+size_t sm_glsl_translate_dialect(const uint32_t *tokens, size_t ntokens,
+				 const SmOpts *opts, SmInfo *info, char *out,
+				 size_t cap, char *err, size_t errcap,
+				 int dialect);

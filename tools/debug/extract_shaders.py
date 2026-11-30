@@ -37,6 +37,17 @@ def walk(data, off):
         if op > 96 and op not in (0xFFFD,):
             return 0
         length = (tok >> 24) & 0xF
+        # every parameter is a register token (bit 31) of a known type; def,
+        # defi and defb carry raw values after their first
+        nreg = 1 if op in (81, 48, 47) else length
+        for k in range(1, min(nreg, length) + 1):
+            if i + k >= n:
+                return 0
+            p = struct.unpack_from('<I', data, off + 4 * (i + k))[0]
+            if not p & 0x80000000:
+                return 0
+            if ((p >> 28) & 7) | ((p >> 8) & 0x18) > 19:  # D3DSPR_PREDICATE is the last
+                return 0
         i += 1 + length
         count += 1
         if count > 20000:
