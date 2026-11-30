@@ -78,29 +78,29 @@
 #define SM_GLSL_SET_TEX 1
 #define SM_GLSL_TEX_PS(s) (s)
 #define SM_GLSL_TEX_VS(s) (16 + (s))
-#define SM_GLSL_VARYINGS 32 /* locations sm_glsl_location returns: 0 to SM_GLSL_VARYINGS - 1 */
+#define SM_GLSL_VARYINGS \
+	32 /* locations sm_glsl_location returns: 0 to SM_GLSL_VARYINGS - 1 */
 
 /* The two constant buffers as C structures (std140 makes these exact). */
-typedef struct SmGlslVsConsts
-{
-    float c[256][4];
-    int32_t i[16][4];
-    uint32_t b[16];
+typedef struct SmGlslVsConsts {
+	float c[256][4];
+	int32_t i[16][4];
+	uint32_t b[16];
 } SmGlslVsConsts;
 
-typedef struct SmGlslPsConsts
-{
-    float c[224][4];
-    int32_t i[16][4];
-    uint32_t b[16];
+typedef struct SmGlslPsConsts {
+	float c[224][4];
+	int32_t i[16][4];
+	uint32_t b[16];
 } SmGlslPsConsts;
 
 /* The location of a semantic between the stages, or -1 for one no location is kept for (POSITION0
  * and PSIZE are built-ins). */
 int sm_glsl_location(unsigned usage, unsigned index);
 /* As sm_info: parses the declarations into info; 0 if the tokens are not a shader this takes. */
-int sm_glsl_info(const uint32_t* tokens, size_t ntokens, SmInfo* info);
+int sm_glsl_info(const uint32_t *tokens, size_t ntokens, SmInfo *info);
 /* The whole translation into out (NUL-terminated). Returns the length, or 0 with a reason in err.
  * info->pixel says which glslang stage it is (frag or vert). Callers serialise translations. */
-size_t sm_glsl_translate(const uint32_t* tokens, size_t ntokens, const SmOpts* opts, SmInfo* info, char* out,
-    size_t cap, char* err, size_t errcap);
+size_t sm_glsl_translate(const uint32_t *tokens, size_t ntokens,
+			 const SmOpts *opts, SmInfo *info, char *out,
+			 size_t cap, char *err, size_t errcap);

@@ -33,10 +33,10 @@
  * Returns 0 while there is none (no scene, or the camera is not known). */
 extern int (*navdraw_camera_hook)(float m[16]);
 /* The zone the client is in: a server zone name, or a zone id (name empty). Returns 0 if unknown. */
-extern int (*navdraw_zone_hook)(char* name, size_t n, int* zone_id);
+extern int (*navdraw_zone_hook)(char *name, size_t n, int *zone_id);
 
 int navdraw_get_camera(float m[16]);
-int navdraw_get_zone(char* name, size_t n, int* zone_id);
+int navdraw_get_zone(char *name, size_t n, int *zone_id);
 
 /* 1 while the overlay is on (cheap: a load). */
 extern volatile int navdraw_on;
@@ -51,38 +51,35 @@ int navdraw_key(int sdl_scancode, int down, int shift);
  * copies key on it. The vertex arrays are page aligned, `tris_bytes` / `lines_bytes` long (page
  * multiples), so the renderer can wrap them without a copy: it then takes the ones it wrapped with
  * navdraw_handoff (those pointers become NULL) and frees them with navdraw_vfree when the GPU is done. */
-typedef struct NavDrawVert
-{
-    float x, y, z;
-    uint32_t rgba;
+typedef struct NavDrawVert {
+	float x, y, z;
+	uint32_t rgba;
 } NavDrawVert;
 
-typedef struct NavDrawGeom
-{
-    uint32_t id;
-    char zone[32];
-    int dim; /* another zone of the region: drawn faded */
-    const NavDrawVert* tris;
-    uint32_t ntris, tris_shown;   /* vertices */
-    const NavDrawVert* lines;
-    uint32_t nlines, lines_shown; /* vertices */
-    size_t tris_bytes, lines_bytes;
+typedef struct NavDrawGeom {
+	uint32_t id;
+	char zone[32];
+	int dim; /* another zone of the region: drawn faded */
+	const NavDrawVert *tris;
+	uint32_t ntris, tris_shown; /* vertices */
+	const NavDrawVert *lines;
+	uint32_t nlines, lines_shown; /* vertices */
+	size_t tris_bytes, lines_bytes;
 } NavDrawGeom;
 
 #define NAVDRAW_MAX 32
 
 /* The zones to draw this frame, the faded ones first. */
-typedef struct NavDrawSet
-{
-    uint32_t n;
-    const NavDrawGeom* g[NAVDRAW_MAX];
+typedef struct NavDrawSet {
+	uint32_t n;
+	const NavDrawGeom *g[NAVDRAW_MAX];
 } NavDrawSet;
 
 /* Once a frame while navdraw_on: what to draw, or NULL when there is nothing (no zone, no file). */
-const NavDrawSet* navdraw_frame(void);
-void navdraw_handoff(const NavDrawGeom* g, int tris, int lines);
-void navdraw_vfree(void* p, size_t bytes);
+const NavDrawSet *navdraw_frame(void);
+void navdraw_handoff(const NavDrawGeom *g, int tris, int lines);
+void navdraw_vfree(void *p, size_t bytes);
 float navdraw_lift(void);
 
 /* For tests and logs: bytes of vertices loaded (CPU or handed to the GPU), zones loaded, zones loading. */
-void navdraw_stats(uint64_t* bytes, int* loaded, int* loading);
+void navdraw_stats(uint64_t *bytes, int *loaded, int *loading);

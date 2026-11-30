@@ -13,18 +13,17 @@
 #define GT_TLS_SLOTS 64u
 #define GT_STACK_SIZE (4u << 20)
 
-typedef struct GThread
-{
-    Guest g; /* first: a Guest* is a GThread* */
-    uint32_t stack_lo, stack_hi, teb;
-    uint32_t tid;
-    uint32_t* tls;                   /* TlsGetValue's slots: tls_own, or the thread's a fiber runs for */
-    uint32_t tls_own[GT_TLS_SLOTS];
+typedef struct GThread {
+	Guest g; /* first: a Guest* is a GThread* */
+	uint32_t stack_lo, stack_hi, teb;
+	uint32_t tid;
+	uint32_t *tls; /* TlsGetValue's slots: tls_own, or the thread's a fiber runs for */
+	uint32_t tls_own[GT_TLS_SLOTS];
 } GThread;
 
 /* Makes t this host thread's guest state (a fiber's: its own registers and stack, its thread's
  * TEB, TLS slots and id - fiber.c). */
-void gt_adopt(GThread* t);
+void gt_adopt(GThread *t);
 
 /* The process environment block every TEB points at (fs:[0x30]): 0 until gt_set_peb. */
 void gt_set_peb(uint32_t peb);
@@ -34,7 +33,7 @@ void gt_set_peb(uint32_t peb);
 void gt_set_static_tls(uint32_t start, uint32_t size, uint32_t zero_fill);
 
 /* This thread's guest state, created on first use (the caller holds the guest lock). */
-GThread* gt_self(void);
+GThread *gt_self(void);
 /* Frees this thread's guest state; its host thread is about to end. */
 void gt_exit_self(void);
 
@@ -46,8 +45,18 @@ void gt_unlock(void);
 extern int gt_parallel;
 int gt_holds(void);
 /* for shims that may run with or without the lock: let go of it if held (returns whether), and back */
-static inline int gt_release(void) { int h = gt_holds(); if (h) gt_unlock(); return h; }
-static inline void gt_reacquire(int held) { if (held) gt_lock(); }
+static inline int gt_release(void)
+{
+	int h = gt_holds();
+	if (h)
+		gt_unlock();
+	return h;
+}
+static inline void gt_reacquire(int held)
+{
+	if (held)
+		gt_lock();
+}
 /* how long this thread has waited for the guest lock, in all */
 uint64_t gt_wait_ns(void);
 /* this thread keeps the guest lock as long as the game thread does (the render thread) */
@@ -73,11 +82,13 @@ uint32_t gt_get_error(void);
 /* Calls a guest function pointer (translated code, or a thunk to a shim) with 32-bit arguments (pushed right to left,
  * so args[0] is the first parameter), stdcall or cdecl alike; returns eax. Takes the guest lock
  * if this thread does not hold it. */
-uint32_t guest_call(uint32_t fn, unsigned nargs, const uint32_t* args);
+uint32_t guest_call(uint32_t fn, unsigned nargs, const uint32_t *args);
 /* The same for a C++ method (thiscall): self in ecx. */
-uint32_t guest_thiscall(uint32_t fn, uint32_t self, unsigned nargs, const uint32_t* args);
+uint32_t guest_thiscall(uint32_t fn, uint32_t self, unsigned nargs,
+			const uint32_t *args);
 /* The general form: regs 0 (cdecl, stdcall), 1 (thiscall: ecx), 2 (fastcall: ecx, edx); what the
  * callee left in edx (64-bit results) and at the top of the x87 stack (float results) comes back
  * too when asked for. */
-uint32_t guest_call_full(uint32_t fn, int regs, uint32_t ecx, uint32_t edx, unsigned nargs, const uint32_t* args,
-    uint32_t* edx_out, double* st0_out);
+uint32_t guest_call_full(uint32_t fn, int regs, uint32_t ecx, uint32_t edx,
+			 unsigned nargs, const uint32_t *args,
+			 uint32_t *edx_out, double *st0_out);

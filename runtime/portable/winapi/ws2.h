@@ -10,4 +10,5 @@ void ws2_init(void);
 void ws2_set_game_server(uint32_t ipv4_host_order);
 /* A LandSandBoat sign-in (host/lsb_login.c): every lobby command FFXiMain sends to the login
  * server's data or view port carries this session hash at +12, where the server looks for it. */
-void ws2_set_lobby_session(const uint8_t hash[16], uint16_t data_port, uint16_t view_port);
+void ws2_set_lobby_session(const uint8_t hash[16], uint16_t data_port,
+			   uint16_t view_port);

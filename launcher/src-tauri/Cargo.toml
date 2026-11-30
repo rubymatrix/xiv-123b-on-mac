@@ -1,0 +1,57 @@
+[package]
+name = "xiv-launcher"
+version = "0.1.0"
+description = "Signs in, patches and runs FINAL FANTASY XIV 1.23b (XIV on Anything)"
+edition = "2021"
+publish = false
+default-run = "xiv-launcher"
+
+[lib]
+name = "xiv_launcher_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "make-manifest"
+path = "src/bin/make_manifest.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", features = ["stream", "json"] }
+tokio = { version = "1", features = ["fs", "io-util", "sync", "time", "macros"] }
+futures-util = "0.3"
+sha1 = "0.10"
+sha2 = "0.10"
+hex = "0.4"
+crc32fast = "1"
+flate2 = "1"
+blowfish = "0.9"
+base64 = "0.22"
+sevenz-rust2 = { version = "0.27", default-features = false, features = ["util"] }
+md-5 = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_Threading",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_Memory",
+    "Win32_System_SystemInformation",
+] }
+
+[dev-dependencies]
+sevenz-rust2 = { version = "0.27", default-features = false, features = ["util", "compress"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

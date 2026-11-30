@@ -1,18 +1,22 @@
 /* The client's Lua C++ bindings (the `_name_cpp` methods its event and widget scripts call), as
  * xiv_probe.c watches them: adaptor entry (what the registrar hands the Lua class), class, method.
  * Extracted from the registrars' code (decomp/docs/xivprobe.md); tools/build_posix.py wraps each entry. */
-LB(6dbc40, "ActorBaseClass", "_callSuperClassFunction") /* registered by 0x72df60 */
+LB(6dbc40, "ActorBaseClass",
+   "_callSuperClassFunction") /* registered by 0x72df60 */
 LB(6dbcb0, "ActorBaseClass", "_wait") /* registered by 0x72e0b0 */
-LB(6dbd20, "ActorBaseClass", "_restrictYieldFunction") /* registered by 0x72e200 */
+LB(6dbd20, "ActorBaseClass",
+   "_restrictYieldFunction") /* registered by 0x72e200 */
 LB(6dbd90, "ActorBaseClass", "_setLoopInterval") /* registered by 0x742760 */
-LB(6dc330, "CharaBaseClass", "_transformIntoChocobo") /* registered by 0x730420 */
+LB(6dc330, "CharaBaseClass",
+   "_transformIntoChocobo") /* registered by 0x730420 */
 LB(6dc550, "Sequence", "_loadCutScene") /* registered by 0x736000 */
 LB(6dc680, "Debug", "_getClassName") /* registered by 0x736690 */
 LB(6dc6f0, "Debug", "_getInstanceName") /* registered by 0x7367e0 */
 LB(6dc760, "Debug", "_getLowResolutionTime") /* registered by 0x736a80 */
 LB(6dc7d0, "Debug", "_getTimeCost") /* registered by 0x736bd0 */
 LB(6dc840, "Debug", "_copyClipboard") /* registered by 0x736e70 */
-LB(6dcb00, "DirectorBaseClass", "_waitForHamletDefenseScore") /* registered by 0x73c120 */
+LB(6dcb00, "DirectorBaseClass",
+   "_waitForHamletDefenseScore") /* registered by 0x73c120 */
 LB(6dcc30, "global", "_defineClass") /* registered by 0x73c270 */
 LB(6dcca0, "global", "_defineBaseClass") /* registered by 0x73c3c0 */
 LB(6dcd10, "global", "_getActorByName") /* registered by 0x73c510 */
@@ -63,9 +67,12 @@ LB(6de870, "PlayerBase", "_setLockonTarget") /* registered by 0x733210 */
 LB(6de880, "PlayerBase", "_getLockonTarget") /* registered by 0x733360 */
 LB(6de890, "PlayerBase", "_waitForMapLoaded") /* registered by 0x7334b0 */
 LB(6ded60, "WidgetBaseClass", "_isKeyboardFocused") /* registered by 0x738610 */
-LB(6ded70, "WidgetBaseClass", "_getKeyboardFocusedControl") /* registered by 0x738760 */
-LB(6ded80, "WidgetBaseClass", "_setKeyboardFocusedControl") /* registered by 0x7388b0 */
-LB(6ded90, "WidgetBaseClass", "_sendStoryboardCommand") /* registered by 0x743550 */
+LB(6ded70, "WidgetBaseClass",
+   "_getKeyboardFocusedControl") /* registered by 0x738760 */
+LB(6ded80, "WidgetBaseClass",
+   "_setKeyboardFocusedControl") /* registered by 0x7388b0 */
+LB(6ded90, "WidgetBaseClass",
+   "_sendStoryboardCommand") /* registered by 0x743550 */
 LB(6df240, "ActorBaseClass", "_delete") /* registered by 0x72e4a0 */
 LB(6e1320, "NpcBaseClass", "_breakTalk") /* registered by 0x7377a0 */
 LB(6e1340, "NpcBaseClass", "_breakEmote") /* registered by 0x7378f0 */
@@ -76,15 +83,21 @@ LB(6e16d0, "CharaBaseClass", "_turnBack") /* registered by 0x730030 */
 LB(6e1700, "CharaBaseClass", "_waitForTurning") /* registered by 0x730180 */
 LB(6e1970, "Sequence", "_skip") /* registered by 0x7362a0 */
 LB(6e1ad0, "DesktopWidget", "_clearLogPool") /* registered by 0x739090 */
-LB(6e1b00, "DesktopWidget", "_lockTargetCursorControl") /* registered by 0x739c60 */
-LB(6e1b20, "DesktopWidget", "_unlockTargetCursorControl") /* registered by 0x739db0 */
+LB(6e1b00, "DesktopWidget",
+   "_lockTargetCursorControl") /* registered by 0x739c60 */
+LB(6e1b20, "DesktopWidget",
+   "_unlockTargetCursorControl") /* registered by 0x739db0 */
 LB(6e1b50, "DesktopWidget", "_saveUserConfig") /* registered by 0x73a1a0 */
 LB(6e1b70, "DesktopWidget", "_saveUserMacro") /* registered by 0x73a440 */
-LB(6e1b90, "DesktopWidget", "_waitForItemSearchWidget") /* registered by 0x73a590 */
-LB(6e1c50, "DesktopWidget", "_waitForCameraTutorial") /* registered by 0x73a830 */
+LB(6e1b90, "DesktopWidget",
+   "_waitForItemSearchWidget") /* registered by 0x73a590 */
+LB(6e1c50, "DesktopWidget",
+   "_waitForCameraTutorial") /* registered by 0x73a830 */
 LB(6e1e30, "DirectorBaseClass", "_breakNotice") /* registered by 0x73bfd0 */
-LB(6e2000, "global", "_prepareAllCommandStaticActor") /* registered by 0x73c7b0 */
-LB(6e2130, "GroupBaseClass", "_updateMemberAndInformation") /* registered by 0x7306c0 */
+LB(6e2000, "global",
+   "_prepareAllCommandStaticActor") /* registered by 0x73c7b0 */
+LB(6e2130, "GroupBaseClass",
+   "_updateMemberAndInformation") /* registered by 0x7306c0 */
 LB(6e2af0, "ItemBaseClass", "_updateWork") /* registered by 0x730810 */
 LB(6e3760, "WidgetBaseClass", "_loadForm") /* registered by 0x738370 */
 LB(6e3c10, "AreaMaster", "_setInstanceRaid") /* registered by 0x72e5f0 */
@@ -93,7 +106,8 @@ LB(6e3d70, "CharaBaseClass", "_setDirection") /* registered by 0x72e740 */
 LB(6e3e00, "CharaBaseClass", "_setNameplateColor") /* registered by 0x740fb0 */
 LB(6e3f80, "CharaBaseClass", "_setNameplateIcon") /* registered by 0x72e890 */
 LB(6e4060, "CharaBaseClass", "_setNameplateGauge") /* registered by 0x72e9e0 */
-LB(6e4100, "CharaBaseClass", "_setNameplateVisible") /* registered by 0x72eb30 */
+LB(6e4100, "CharaBaseClass",
+   "_setNameplateVisible") /* registered by 0x72eb30 */
 LB(6e4170, "CharaBaseClass", "_setFloatingOffset") /* registered by 0x72ec80 */
 LB(6e41e0, "CharaBaseClass", "_setVisible") /* registered by 0x72edd0 */
 LB(6e4260, "CharaBaseClass", "_setGroundOn") /* registered by 0x72ef20 */
@@ -104,39 +118,57 @@ LB(6e4600, "CharaBaseClass", "_lookAtDirection") /* registered by 0x73ede0 */
 LB(6e4700, "CharaBaseClass", "_turnDir") /* registered by 0x72fd90 */
 LB(6e47d0, "CharaBaseClass", "_turnClientDir") /* registered by 0x72fee0 */
 LB(6e48a0, "CharaBaseClass", "_runCharaScheduler") /* registered by 0x72f850 */
-LB(6e4900, "CharaBaseClass", "_runCharaSchedulerFromMidstream") /* registered by 0x72f9a0 */
-LB(6e49a0, "CharaBaseClass", "_runCharaSchedulerAgainstTarget") /* registered by 0x72faf0 */
-LB(6e4b40, "CharaBaseClass", "_waitForCharaSchedulerFinished") /* registered by 0x72fc40 */
+LB(6e4900, "CharaBaseClass",
+   "_runCharaSchedulerFromMidstream") /* registered by 0x72f9a0 */
+LB(6e49a0, "CharaBaseClass",
+   "_runCharaSchedulerAgainstTarget") /* registered by 0x72faf0 */
+LB(6e4b40, "CharaBaseClass",
+   "_waitForCharaSchedulerFinished") /* registered by 0x72fc40 */
 LB(6e4c50, "Debug", "_getText") /* registered by 0x73f470 */
 LB(6e4da0, "Debug", "_printText") /* registered by 0x73f5c0 */
 LB(6e4f80, "Debug", "_deleteQuestActorForPreview") /* registered by 0x736d20 */
 LB(6e4fd0, "DesktopWidget", "_initTargetCursors") /* registered by 0x7391e0 */
-LB(6e5030, "DesktopWidget", "_setTargetCursorImage") /* registered by 0x739330 */
-LB(6e5230, "DesktopWidget", "_setTargetableDistance") /* registered by 0x739480 */
-LB(6e52e0, "DesktopWidget", "_setCurrentTargetCursor") /* registered by 0x7395d0 */
-LB(6e5340, "DesktopWidget", "_setAllTargetCursorMask") /* registered by 0x739720 */
+LB(6e5030, "DesktopWidget",
+   "_setTargetCursorImage") /* registered by 0x739330 */
+LB(6e5230, "DesktopWidget",
+   "_setTargetableDistance") /* registered by 0x739480 */
+LB(6e52e0, "DesktopWidget",
+   "_setCurrentTargetCursor") /* registered by 0x7395d0 */
+LB(6e5340, "DesktopWidget",
+   "_setAllTargetCursorMask") /* registered by 0x739720 */
 LB(6e53a0, "DesktopWidget", "_setTargetCharacter") /* registered by 0x739870 */
-LB(6e54e0, "DesktopWidget", "_setTargetNearestCharacter") /* registered by 0x739b10 */
-LB(6e5540, "DesktopWidget", "_setLockonCursorImage") /* registered by 0x739f00 */
+LB(6e54e0, "DesktopWidget",
+   "_setTargetNearestCharacter") /* registered by 0x739b10 */
+LB(6e5540, "DesktopWidget",
+   "_setLockonCursorImage") /* registered by 0x739f00 */
 LB(6e55a0, "DesktopWidget", "_resetUserConfig") /* registered by 0x73a050 */
 LB(6e5640, "DesktopWidget", "_setUserMacroIcon") /* registered by 0x73a2f0 */
-LB(6e5710, "DesktopWidget", "_waitForTargetTutorial") /* registered by 0x73a6e0 */
-LB(6e5820, "DesktopWidget", "_reserveWidgetContainer") /* registered by 0x73a980 */
-LB(6e5880, "DesktopWidget", "_deleteCreatingWidgetInWidgetContainer") /* registered by 0x73aad0 */
+LB(6e5710, "DesktopWidget",
+   "_waitForTargetTutorial") /* registered by 0x73a6e0 */
+LB(6e5820, "DesktopWidget",
+   "_reserveWidgetContainer") /* registered by 0x73a980 */
+LB(6e5880, "DesktopWidget",
+   "_deleteCreatingWidgetInWidgetContainer") /* registered by 0x73aad0 */
 LB(6e6600, "NpcBaseClass", "_initAsMapObj") /* registered by 0x737ce0 */
 LB(6e66a0, "NpcBaseClass", "_setMapObjScale") /* registered by 0x73f710 */
 LB(6e68b0, "SpreadSheet", "_loadKeyAsync") /* registered by 0x7473b0 */
 LB(6e6910, "SpreadSheet", "_loadMultiKeyAsync") /* registered by 0x747600 */
 LB(6e6a40, "WidgetBaseClass", "_setParentWidget") /* registered by 0x738a00 */
-LB(6e6b10, "WorldMaster", "_runCharaSchedulerTutorial") /* registered by 0x73b2b0 */
-LB(6e6c20, "WorldMaster", "_waitForCharaSchedulerTutorialFinished") /* registered by 0x73b400 */
+LB(6e6b10, "WorldMaster",
+   "_runCharaSchedulerTutorial") /* registered by 0x73b2b0 */
+LB(6e6c20, "WorldMaster",
+   "_waitForCharaSchedulerTutorialFinished") /* registered by 0x73b400 */
 LB(6e6d90, "WorldMaster", "_lookAtPlayerTutorial") /* registered by 0x73b550 */
-LB(6e6e90, "WorldMaster", "_cancelLookAtPlayerTutorial") /* registered by 0x73b6a0 */
+LB(6e6e90, "WorldMaster",
+   "_cancelLookAtPlayerTutorial") /* registered by 0x73b6a0 */
 LB(6e6f60, "WorldMaster", "_aimCameraTutorial") /* registered by 0x73b7f0 */
-LB(6e7050, "WorldMaster", "_cancelAimCameraTutorial") /* registered by 0x73b940 */
+LB(6e7050, "WorldMaster",
+   "_cancelAimCameraTutorial") /* registered by 0x73b940 */
 LB(6e7130, "WorldMaster", "_aimCameraChocobo") /* registered by 0x73bd30 */
-LB(6e71f0, "WorldMaster", "_cancelAimCameraChocobo") /* registered by 0x73be80 */
-LB(6e7500, "ActorBaseClass", "_loadTextDataPermanently") /* registered by 0x72e350 */
+LB(6e71f0, "WorldMaster",
+   "_cancelAimCameraChocobo") /* registered by 0x73be80 */
+LB(6e7500, "ActorBaseClass",
+   "_loadTextDataPermanently") /* registered by 0x72e350 */
 LB(6e7670, "CharaBaseClass", "_updateWork") /* registered by 0x73eb40 */
 LB(6e7890, "CharaBaseClass", "_lookAtCharacterEid") /* registered by 0x73ec90 */
 LB(6e79d0, "CharaBaseClass", "_updateItemPackage") /* registered by 0x7302d0 */
@@ -144,7 +176,8 @@ LB(6e7a60, "Sequence", "_setFilename") /* registered by 0x735eb0 */
 LB(6e7ab0, "Debug", "_printLog") /* registered by 0x7363f0 */
 LB(6e7b90, "Debug", "_printWarning") /* registered by 0x736540 */
 LB(6e7ba0, "Debug", "_getAllCharacter") /* registered by 0x736930 */
-LB(6e7d70, "DesktopWidget", "_setTargetCharacterByDisplayName") /* registered by 0x7399c0 */
+LB(6e7d70, "DesktopWidget",
+   "_setTargetCharacterByDisplayName") /* registered by 0x7399c0 */
 LB(6e7ea0, "DesktopWidget", "_setUserConfig") /* registered by 0x742e50 */
 LB(6e7fe0, "DesktopWidget", "_setUserMacroTitle") /* registered by 0x73fb00 */
 LB(6e80b0, "DesktopWidget", "_setUserMacroData") /* registered by 0x7418e0 */
@@ -157,11 +190,14 @@ LB(6e9660, "NpcBaseClass", "_callServerOnPush") /* registered by 0x737260 */
 LB(6e9700, "NpcBaseClass", "_doServerOnTalk") /* registered by 0x7373b0 */
 LB(6e97a0, "NpcBaseClass", "_doServerOnEmote") /* registered by 0x737500 */
 LB(6e9840, "NpcBaseClass", "_doServerOnPush") /* registered by 0x737650 */
-LB(6e98e0, "NpcBaseClass", "_waitForBgSchedulerFinished") /* registered by 0x7380d0 */
+LB(6e98e0, "NpcBaseClass",
+   "_waitForBgSchedulerFinished") /* registered by 0x7380d0 */
 LB(6eb530, "SpreadSheet", "_setFilename") /* registered by 0x746e70 */
 LB(6eb640, "WidgetBaseClass", "_setFilename") /* registered by 0x738220 */
-LB(6eb6a0, "WidgetBaseClass", "_setUICommandCondition") /* registered by 0x73f9b0 */
-LB(6eb870, "WidgetBaseClass", "_setUICommandTemplateCondition") /* registered by 0x7414f0 */
+LB(6eb6a0, "WidgetBaseClass",
+   "_setUICommandCondition") /* registered by 0x73f9b0 */
+LB(6eb870, "WidgetBaseClass",
+   "_setUICommandTemplateCondition") /* registered by 0x7414f0 */
 LB(6eba80, "WidgetBaseClass", "_getProperty") /* registered by 0x744990 */
 LB(6ebc10, "WidgetBaseClass", "_addItem") /* registered by 0x741790 */
 LB(6ebd90, "WidgetBaseClass", "_removeItem") /* registered by 0x7384c0 */
@@ -175,26 +211,34 @@ LB(6ec2f0, "WorldMaster", "_printDebugLog") /* registered by 0x73aec0 */
 LB(6ec380, "WorldMaster", "_loadWord") /* registered by 0x73b010 */
 LB(6ec4b0, "WorldMaster", "_unloadWord") /* registered by 0x73b160 */
 LB(6ec5e0, "WorldMaster", "_transformIntoChocobo") /* registered by 0x73ba90 */
-LB(6eca20, "WorldMaster", "_cancelTransformIntoChocobo") /* registered by 0x73bbe0 */
+LB(6eca20, "WorldMaster",
+   "_cancelTransformIntoChocobo") /* registered by 0x73bbe0 */
 LB(6eced0, "DesktopWidget", "_appendMessagePool") /* registered by 0x743ed0 */
 LB(6ecf80, "DesktopWidget", "_appendLogPool") /* registered by 0x744020 */
 LB(6f0840, "SpreadSheet", "_loadKeyTemporarily") /* registered by 0x746fc0 */
-LB(6f0ad0, "SpreadSheet", "_loadKeySemipermanently") /* registered by 0x747110 */
+LB(6f0ad0, "SpreadSheet",
+   "_loadKeySemipermanently") /* registered by 0x747110 */
 LB(6f0c10, "SpreadSheet", "_loadAllKeyPermanently") /* registered by 0x747260 */
 LB(6f11b0, "Sequence", "_replay") /* registered by 0x736150 */
-LB(6f23f0, "NpcBaseClass", "_setReactionTriggerBox") /* registered by 0x7428b0 */
-LB(6f2620, "NpcBaseClass", "_preloadItemSpreadSheetContainer") /* registered by 0x73f860 */
+LB(6f23f0, "NpcBaseClass",
+   "_setReactionTriggerBox") /* registered by 0x7428b0 */
+LB(6f2620, "NpcBaseClass",
+   "_preloadItemSpreadSheetContainer") /* registered by 0x73f860 */
 LB(6f38d0, "NpcBaseClass", "_runBgScheduler") /* registered by 0x737e30 */
-LB(6f3ba0, "NpcBaseClass", "_runBgSchedulerFromMidstream") /* registered by 0x737f80 */
+LB(6f3ba0, "NpcBaseClass",
+   "_runBgSchedulerFromMidstream") /* registered by 0x737f80 */
 LB(6f3e70, "WidgetBaseClass", "_setListProperty") /* registered by 0x744460 */
 LB(6f4f70, "WidgetBaseClass", "_setProperty") /* registered by 0x741640 */
 LB(6f5010, "WidgetBaseClass", "_setTextProperty") /* registered by 0x745ff0 */
-LB(6f5030, "WidgetBaseClass", "_setListTextProperty") /* registered by 0x746140 */
+LB(6f5030, "WidgetBaseClass",
+   "_setListTextProperty") /* registered by 0x746140 */
 LB(6f54a0, "ItemBaseClass", "_bindSpreadSheetData") /* registered by 0x743c30 */
 LB(6f5f30, "CharaBaseClass", "_setNameplate") /* registered by 0x745230 */
 LB(6f61f0, "SpreadSheet", "_unloadKey") /* registered by 0x747990 */
-LB(6f6480, "NpcBaseClass", "_releaseItemSpreadSheetContainer") /* registered by 0x746510 */
-LB(6f9620, "ActorBaseClass", "_getCurrentAreaMaster") /* registered by 0x7497a0 */
+LB(6f6480, "NpcBaseClass",
+   "_releaseItemSpreadSheetContainer") /* registered by 0x746510 */
+LB(6f9620, "ActorBaseClass",
+   "_getCurrentAreaMaster") /* registered by 0x7497a0 */
 LB(6f9690, "ActorBaseClass", "_getStaticActorID") /* registered by 0x7498f0 */
 LB(6f96c0, "AreaMaster", "_getRegion") /* registered by 0x749a40 */
 LB(6f9700, "AreaMaster", "_getZoneName") /* registered by 0x749b90 */
@@ -202,7 +246,8 @@ LB(6f9720, "AreaMaster", "_canRideChocobo") /* registered by 0x749ce0 */
 LB(6f9750, "AreaMaster", "_isWarpRideChocobo") /* registered by 0x749e30 */
 LB(6f9780, "AreaMaster", "_canStealth") /* registered by 0x749f80 */
 LB(6f97a0, "AreaMaster", "_isInn") /* registered by 0x74a0d0 */
-LB(6f97c0, "AreaMaster", "_countHamletSupplyRanking") /* registered by 0x74a220 */
+LB(6f97c0, "AreaMaster",
+   "_countHamletSupplyRanking") /* registered by 0x74a220 */
 LB(6f97f0, "AreaMaster", "_getHamletSupplyRanking") /* registered by 0x74a370 */
 LB(6f9a30, "CharaBaseClass", "_getPosition") /* registered by 0x74a4c0 */
 LB(6f9ac0, "CharaBaseClass", "_getDirection") /* registered by 0x74a610 */
@@ -214,23 +259,30 @@ LB(6f9e20, "CharaBaseClass", "_getSubStatGuard") /* registered by 0x74aca0 */
 LB(6f9ec0, "CharaBaseClass", "_getSubStatChant") /* registered by 0x74adf0 */
 LB(6f9f70, "CharaBaseClass", "_getSubStatObject") /* registered by 0x74af40 */
 LB(6fa020, "CharaBaseClass", "_getSubStatBreakage") /* registered by 0x74b090 */
-LB(6fa100, "CharaBaseClass", "_getSubStatMotionPack") /* registered by 0x74b1e0 */
+LB(6fa100, "CharaBaseClass",
+   "_getSubStatMotionPack") /* registered by 0x74b1e0 */
 LB(6fa150, "CharaBaseClass", "_getSubStatStatus") /* registered by 0x74b330 */
 LB(6fa1f0, "CharaBaseClass", "_getActorExtraStat") /* registered by 0x74b480 */
-LB(6fa220, "CharaBaseClass", "_getGrandOnExtraStat") /* registered by 0x74b5d0 */
+LB(6fa220, "CharaBaseClass",
+   "_getGrandOnExtraStat") /* registered by 0x74b5d0 */
 LB(6fa250, "CharaBaseClass", "_getNetStatUser") /* registered by 0x74b720 */
 LB(6fa2c0, "CharaBaseClass", "_getNetStatSystem") /* registered by 0x74b870 */
 LB(6fa330, "CharaBaseClass", "_getSystemFlag") /* registered by 0x74b9c0 */
-LB(6fa3a0, "CharaBaseClass", "_isAccessibleInServer") /* registered by 0x74bb10 */
-LB(6fa3d0, "CharaBaseClass", "_getLocalizedDisplayName") /* registered by 0x74bc60 */
-LB(6fa3f0, "CharaBaseClass", "_getLocalizedDisplayNameForChat") /* registered by 0x74bdb0 */
+LB(6fa3a0, "CharaBaseClass",
+   "_isAccessibleInServer") /* registered by 0x74bb10 */
+LB(6fa3d0, "CharaBaseClass",
+   "_getLocalizedDisplayName") /* registered by 0x74bc60 */
+LB(6fa3f0, "CharaBaseClass",
+   "_getLocalizedDisplayNameForChat") /* registered by 0x74bdb0 */
 LB(6fa4c0, "CharaBaseClass", "_getDisplayName") /* registered by 0x74bf00 */
 LB(6fa550, "CharaBaseClass", "_isNameplateVisible") /* registered by 0x74c050 */
 LB(6fa590, "CharaBaseClass", "_getFloatingOffset") /* registered by 0x74c1a0 */
-LB(6fa5d0, "CharaBaseClass", "_isActorMainStatMode") /* registered by 0x74c2f0 */
+LB(6fa5d0, "CharaBaseClass",
+   "_isActorMainStatMode") /* registered by 0x74c2f0 */
 LB(6fa650, "CharaBaseClass", "_getLocation") /* registered by 0x74c440 */
 LB(6fa690, "CharaBaseClass", "_getLookAtCharacter") /* registered by 0x74c590 */
-LB(6fb580, "CharaBaseClass", "_containsDamageAttribute") /* registered by 0x74c6e0 */
+LB(6fb580, "CharaBaseClass",
+   "_containsDamageAttribute") /* registered by 0x74c6e0 */
 LB(6fb660, "CharaBaseClass", "_encodeBonusPoint") /* registered by 0x74c830 */
 LB(6fb750, "CharaBaseClass", "_decodeBonusPoint") /* registered by 0x74c980 */
 LB(6fb830, "Sequence", "_play") /* registered by 0x74f810 */
@@ -242,37 +294,52 @@ LB(6fd180, "Debug", "_getSpreadSheetAllAttribute") /* registered by 0x74fea0 */
 LB(6fd2c0, "Debug", "_isSpreadSheetExistAttribute") /* registered by 0x74fff0 */
 LB(6fd350, "Debug", "_getItem") /* registered by 0x750140 */
 LB(6fd500, "Debug", "_getAllItem") /* registered by 0x750290 */
-LB(6fd950, "DesktopWidget", "_getCurrentTargetCursor") /* registered by 0x751250 */
+LB(6fd950, "DesktopWidget",
+   "_getCurrentTargetCursor") /* registered by 0x751250 */
 LB(6fd990, "DesktopWidget", "_getTargetCharacter") /* registered by 0x7513a0 */
-LB(6fdaa0, "DesktopWidget", "_getCharacterByDisplayNameForTextCommand") /* registered by 0x7514f0 */
-LB(6fdbf0, "DesktopWidget", "_getKeyboardFocusedWidget") /* registered by 0x751640 */
-LB(6fdcf0, "DesktopWidget", "_setKeyboardFocusedWidget") /* registered by 0x751790 */
-LB(6fdde0, "DesktopWidget", "_isTargetCursorControlEnabled") /* registered by 0x7518e0 */
+LB(6fdaa0, "DesktopWidget",
+   "_getCharacterByDisplayNameForTextCommand") /* registered by 0x7514f0 */
+LB(6fdbf0, "DesktopWidget",
+   "_getKeyboardFocusedWidget") /* registered by 0x751640 */
+LB(6fdcf0, "DesktopWidget",
+   "_setKeyboardFocusedWidget") /* registered by 0x751790 */
+LB(6fdde0, "DesktopWidget",
+   "_isTargetCursorControlEnabled") /* registered by 0x7518e0 */
 LB(6fde20, "DesktopWidget", "_getUserConfig") /* registered by 0x751a30 */
 LB(6fdf70, "DesktopWidget", "_getUserMacroTitle") /* registered by 0x751b80 */
 LB(6fe090, "DesktopWidget", "_getUserMacroIcon") /* registered by 0x751cd0 */
 LB(6fe140, "DesktopWidget", "_getUserMacroData") /* registered by 0x751e20 */
 LB(6fe2a0, "DesktopWidget", "_parseTextCommand") /* registered by 0x751f70 */
 LB(6fe4a0, "DesktopWidget", "_getLastAttacker") /* registered by 0x7520c0 */
-LB(6fe500, "DesktopWidget", "_getWidgetContainerSize") /* registered by 0x752210 */
-LB(6fe550, "DesktopWidget", "_isExistWidgetInWidgetContainer") /* registered by 0x752360 */
-LB(6fe5c0, "DesktopWidget", "_isCreatingWidgetInWidgetContainer") /* registered by 0x7524b0 */
-LB(6fe630, "DesktopWidget", "_getWidgetFromWidgetContainer") /* registered by 0x752600 */
+LB(6fe500, "DesktopWidget",
+   "_getWidgetContainerSize") /* registered by 0x752210 */
+LB(6fe550, "DesktopWidget",
+   "_isExistWidgetInWidgetContainer") /* registered by 0x752360 */
+LB(6fe5c0, "DesktopWidget",
+   "_isCreatingWidgetInWidgetContainer") /* registered by 0x7524b0 */
+LB(6fe630, "DesktopWidget",
+   "_getWidgetFromWidgetContainer") /* registered by 0x752600 */
 LB(6ff1a0, "global", "_canCreateActorByName") /* registered by 0x753320 */
 LB(6ff210, "global", "_isInstanceOf") /* registered by 0x753470 */
-LB(6ff3e0, "global", "_getQuestActorForCutSceneReplay") /* registered by 0x7535c0 */
+LB(6ff3e0, "global",
+   "_getQuestActorForCutSceneReplay") /* registered by 0x7535c0 */
 LB(6ff4e0, "global", "_normalizeDisplayName") /* registered by 0x753710 */
 LB(6ff600, "global", "_replaceMacroCodeString") /* registered by 0x753860 */
 LB(6ffac0, "GroupBaseClass", "_getMember") /* registered by 0x74cad0 */
 LB(6ffb90, "GroupBaseClass", "_countMember") /* registered by 0x74cc20 */
 LB(6ffbc0, "GroupBaseClass", "_getKind") /* registered by 0x74cd70 */
-LB(6ffbf0, "GroupBaseClass", "_isExistInClientMember") /* registered by 0x74cec0 */
-LB(6ffd10, "GroupBaseClass", "_isExistInWorldMember") /* registered by 0x74d010 */
+LB(6ffbf0, "GroupBaseClass",
+   "_isExistInClientMember") /* registered by 0x74cec0 */
+LB(6ffd10, "GroupBaseClass",
+   "_isExistInWorldMember") /* registered by 0x74d010 */
 LB(6ffed0, "GroupBaseClass", "_isMember") /* registered by 0x74d160 */
 LB(7000a0, "GroupBaseClass", "_getMemberLocation") /* registered by 0x74d2b0 */
-LB(700110, "GroupBaseClass", "_getMemberLocalizedDisplayName") /* registered by 0x74d400 */
-LB(7001f0, "GroupBaseClass", "_getLocalizedDisplayName") /* registered by 0x74d550 */
-LB(700280, "GroupBaseClass", "_getMemberDisplayName") /* registered by 0x74d6a0 */
+LB(700110, "GroupBaseClass",
+   "_getMemberLocalizedDisplayName") /* registered by 0x74d400 */
+LB(7001f0, "GroupBaseClass",
+   "_getLocalizedDisplayName") /* registered by 0x74d550 */
+LB(700280, "GroupBaseClass",
+   "_getMemberDisplayName") /* registered by 0x74d6a0 */
 LB(7003a0, "GroupBaseClass", "_getDisplayName") /* registered by 0x74d7f0 */
 LB(700450, "GroupBaseClass", "_getProperty") /* registered by 0x74d940 */
 LB(701820, "ItemBaseClass", "_getCatalogID") /* registered by 0x74da90 */
@@ -311,48 +378,66 @@ LB(7074f0, "WidgetBaseClass", "_countChildWidgets") /* registered by 0x750fb0 */
 LB(707530, "WidgetBaseClass", "_getChildWidget") /* registered by 0x751100 */
 LB(707970, "WorldMaster", "_getMyPlayer") /* registered by 0x752750 */
 LB(7079a0, "WorldMaster", "_getServerTime") /* registered by 0x7528a0 */
-LB(7079c0, "WorldMaster", "_getPendingCutSceneActor") /* registered by 0x7529f0 */
+LB(7079c0, "WorldMaster",
+   "_getPendingCutSceneActor") /* registered by 0x7529f0 */
 LB(707a00, "WorldMaster", "_getHydaelynHour") /* registered by 0x752b40 */
 LB(707a80, "WorldMaster", "_getHydaelynDay") /* registered by 0x752c90 */
 LB(707af0, "WorldMaster", "_getHydaelynTime") /* registered by 0x752de0 */
 LB(707c00, "WorldMaster", "_getHydaelynMoon") /* registered by 0x752f30 */
-LB(707c70, "WorldMaster", "_isKeyboardOnlyTutorial") /* registered by 0x753080 */
+LB(707c70, "WorldMaster",
+   "_isKeyboardOnlyTutorial") /* registered by 0x753080 */
 LB(707cc0, "WorldMaster", "_getSpecialEventWork") /* registered by 0x7531d0 */
 LB(707fb0, "CharaBaseClass", "_getSubStatMode") /* registered by 0x754e90 */
 LB(7080f0, "CharaBaseClass", "_setActorExtraStat") /* registered by 0x754fe0 */
 LB(708200, "CharaBaseClass", "_setDisplayName") /* registered by 0x755130 */
 LB(7083f0, "CharaBaseClass", "_getGroup") /* registered by 0x755280 */
-LB(708410, "CharaBaseClass", "_getExtendedTemporaryGroup") /* registered by 0x7553d0 */
+LB(708410, "CharaBaseClass",
+   "_getExtendedTemporaryGroup") /* registered by 0x7553d0 */
 LB(708430, "CharaBaseClass", "_getAllGroup") /* registered by 0x755520 */
-LB(708450, "CharaBaseClass", "_getExtendedTemporaryAllGroup") /* registered by 0x755670 */
-LB(708470, "CharaBaseClass", "_getGroupByDisplayName") /* registered by 0x7557c0 */
-LB(708490, "CharaBaseClass", "_getExtendedTemporaryGroupByDisplayName") /* registered by 0x755910 */
+LB(708450, "CharaBaseClass",
+   "_getExtendedTemporaryAllGroup") /* registered by 0x755670 */
+LB(708470, "CharaBaseClass",
+   "_getGroupByDisplayName") /* registered by 0x7557c0 */
+LB(708490, "CharaBaseClass",
+   "_getExtendedTemporaryGroupByDisplayName") /* registered by 0x755910 */
 LB(7087a0, "CharaBaseClass", "_getItem") /* registered by 0x755a60 */
-LB(708840, "CharaBaseClass", "_getExtendedTemporaryItem") /* registered by 0x755bb0 */
+LB(708840, "CharaBaseClass",
+   "_getExtendedTemporaryItem") /* registered by 0x755bb0 */
 LB(7088e0, "CharaBaseClass", "_getEquippingItem") /* registered by 0x755d00 */
-LB(708980, "CharaBaseClass", "_getExtendedTemporaryEquippingItem") /* registered by 0x755e50 */
-LB(708a20, "CharaBaseClass", "_getItemPackageCapacity") /* registered by 0x755fa0 */
-LB(708ac0, "CharaBaseClass", "_getItemPackageFreeSpace") /* registered by 0x7560f0 */
+LB(708980, "CharaBaseClass",
+   "_getExtendedTemporaryEquippingItem") /* registered by 0x755e50 */
+LB(708a20, "CharaBaseClass",
+   "_getItemPackageCapacity") /* registered by 0x755fa0 */
+LB(708ac0, "CharaBaseClass",
+   "_getItemPackageFreeSpace") /* registered by 0x7560f0 */
 LB(708b60, "CharaBaseClass", "_hasItemPackage") /* registered by 0x756240 */
 LB(708c00, "CharaBaseClass", "_isLockingItem") /* registered by 0x756390 */
 LB(708c90, "CharaBaseClass", "_isItemDealing") /* registered by 0x7564e0 */
 LB(708d20, "CharaBaseClass", "_getTradingItem") /* registered by 0x756630 */
-LB(708dc0, "CharaBaseClass", "_getExtendedTemporaryTradingItem") /* registered by 0x756780 */
+LB(708dc0, "CharaBaseClass",
+   "_getExtendedTemporaryTradingItem") /* registered by 0x756780 */
 LB(708e60, "CharaBaseClass", "_createVirtualItem") /* registered by 0x7568d0 */
-LB(708f00, "CharaBaseClass", "_createExtendedTemporaryVirtualItem") /* registered by 0x756a20 */
+LB(708f00, "CharaBaseClass",
+   "_createExtendedTemporaryVirtualItem") /* registered by 0x756a20 */
 LB(708fc0, "Debug", "_commandDebug") /* registered by 0x756e10 */
-LB(7094b0, "DesktopWidget", "_createWidgetInWidgetContainer") /* registered by 0x756f60 */
-LB(709600, "DirectorBaseClass", "_getGroupByDisplayName") /* registered by 0x7570b0 */
-LB(709620, "DirectorBaseClass", "_getExtendedTemporaryGroupByDisplayName") /* registered by 0x757200 */
+LB(7094b0, "DesktopWidget",
+   "_createWidgetInWidgetContainer") /* registered by 0x756f60 */
+LB(709600, "DirectorBaseClass",
+   "_getGroupByDisplayName") /* registered by 0x7570b0 */
+LB(709620, "DirectorBaseClass",
+   "_getExtendedTemporaryGroupByDisplayName") /* registered by 0x757200 */
 LB(709640, "global", "_createActor") /* registered by 0x757350 */
 LB(709c80, "GroupBaseClass", "_getOccupancyGroup") /* registered by 0x756b70 */
-LB(709c90, "GroupBaseClass", "_getExtendedTemporaryOccupancyGroup") /* registered by 0x756cc0 */
+LB(709c90, "GroupBaseClass",
+   "_getExtendedTemporaryOccupancyGroup") /* registered by 0x756cc0 */
 LB(70a720, "SpreadSheet", "_getData") /* registered by 0x758520 */
 LB(71dfd0, "CharaBaseClass", "_setMapMarker") /* registered by 0x72f070 */
 LB(71dfe0, "CharaBaseClass", "_getGroupCurrent") /* registered by 0x72f310 */
-LB(71e000, "CharaBaseClass", "_getExtendedTemporaryGroupCurrent") /* registered by 0x72f460 */
+LB(71e000, "CharaBaseClass",
+   "_getExtendedTemporaryGroupCurrent") /* registered by 0x72f460 */
 LB(71e020, "CharaBaseClass", "_getJob") /* registered by 0x730570 */
-LB(71e3f0, "PlayerBase", "_fadeInNowLoadingForNoticeEventJustInArea") /* registered by 0x7324f0 */
+LB(71e3f0, "PlayerBase",
+   "_fadeInNowLoadingForNoticeEventJustInArea") /* registered by 0x7324f0 */
 LB(71e400, "PlayerBase", "_setMusic") /* registered by 0x733600 */
 LB(71e410, "PlayerBase", "_setWeather") /* registered by 0x733750 */
 LB(71e420, "PlayerBase", "_setTouchAttribute") /* registered by 0x7338a0 */
@@ -361,7 +446,8 @@ LB(71e440, "PlayerBase", "_turn") /* registered by 0x733c90 */
 LB(71e450, "PlayerBase", "_canGetTrophy") /* registered by 0x7339f0 */
 LB(71e460, "PlayerBase", "_isAchievedTrophy") /* registered by 0x729230 */
 LB(71e470, "PlayerBase", "_achieveTrophy") /* registered by 0x733b40 */
-LB(71e480, "PlayerBase", "_getOccupancyContentsTime") /* registered by 0x729380 */
+LB(71e480, "PlayerBase",
+   "_getOccupancyContentsTime") /* registered by 0x729380 */
 LB(71e490, "PlayerBase", "_getNormalBehestTime") /* registered by 0x733de0 */
 LB(71e4a0, "PlayerBase", "_getCompanyBehestTime") /* registered by 0x733f30 */
 LB(71e4b0, "PlayerBase", "_getWarpRecastTime") /* registered by 0x734080 */
@@ -370,39 +456,59 @@ LB(71e4d0, "PlayerBase", "_getChocoboRidingGrade") /* registered by 0x734320 */
 LB(71e4e0, "PlayerBase", "_isEnabledGoobbue") /* registered by 0x734470 */
 LB(71e4f0, "PlayerBase", "_isPushingOut") /* registered by 0x7345c0 */
 LB(71e500, "PlayerBase", "_haveEnmityCharacters") /* registered by 0x734710 */
-LB(71e510, "PlayerBase", "_countAchievementCategory") /* registered by 0x734860 */
-LB(71e520, "PlayerBase", "_getAchievementCategoryId") /* registered by 0x7294d0 */
+LB(71e510, "PlayerBase",
+   "_countAchievementCategory") /* registered by 0x734860 */
+LB(71e520, "PlayerBase",
+   "_getAchievementCategoryId") /* registered by 0x7294d0 */
 LB(71e530, "PlayerBase", "_countAchievementItem") /* registered by 0x729620 */
 LB(71e540, "PlayerBase", "_getAchievementItemId") /* registered by 0x729770 */
 LB(71e550, "PlayerBase", "_isDoneAchievement") /* registered by 0x7298c0 */
 LB(71e560, "PlayerBase", "_getAchievementPoint") /* registered by 0x729a10 */
 LB(71e570, "PlayerBase", "_setAchievementTitle") /* registered by 0x7349b0 */
-LB(71e580, "PlayerBase", "_countEnableAchievementTitle") /* registered by 0x734b00 */
-LB(71e590, "PlayerBase", "_getEnableAchievementTitle") /* registered by 0x729b60 */
+LB(71e580, "PlayerBase",
+   "_countEnableAchievementTitle") /* registered by 0x734b00 */
+LB(71e590, "PlayerBase",
+   "_getEnableAchievementTitle") /* registered by 0x729b60 */
 LB(71e5a0, "PlayerBase", "_hasAchievementTitle") /* registered by 0x729cb0 */
 LB(71e5b0, "PlayerBase", "_hasAchievementItem") /* registered by 0x729e00 */
-LB(71e5c0, "PlayerBase", "_getAchievementSheetDataPoint") /* registered by 0x729f50 */
-LB(71e5d0, "PlayerBase", "_getAchievementSheetDataIcon") /* registered by 0x72a0a0 */
-LB(71e5e0, "PlayerBase", "_getAchievementSheetDataTitle") /* registered by 0x72a1f0 */
-LB(71e5f0, "PlayerBase", "_getAchievementSheetDataItem") /* registered by 0x72a340 */
+LB(71e5c0, "PlayerBase",
+   "_getAchievementSheetDataPoint") /* registered by 0x729f50 */
+LB(71e5d0, "PlayerBase",
+   "_getAchievementSheetDataIcon") /* registered by 0x72a0a0 */
+LB(71e5e0, "PlayerBase",
+   "_getAchievementSheetDataTitle") /* registered by 0x72a1f0 */
+LB(71e5f0, "PlayerBase",
+   "_getAchievementSheetDataItem") /* registered by 0x72a340 */
 LB(71e600, "PlayerBase", "_getAchievementRate") /* registered by 0x72a490 */
-LB(71e610, "PlayerBase", "_clearAchievementRateCache") /* registered by 0x734c50 */
-LB(71e620, "PlayerBase", "_countAchievementRateList") /* registered by 0x72a5e0 */
+LB(71e610, "PlayerBase",
+   "_clearAchievementRateCache") /* registered by 0x734c50 */
+LB(71e620, "PlayerBase",
+   "_countAchievementRateList") /* registered by 0x72a5e0 */
 LB(71e630, "PlayerBase", "_getAchievementRateList") /* registered by 0x734da0 */
-LB(71e640, "PlayerBase", "_isDoneAchievementRateList") /* registered by 0x72a730 */
-LB(71e650, "PlayerBase", "_isCompletedCutSceneReplayQuest") /* registered by 0x72a880 */
-LB(71e660, "PlayerBase", "_getCutSceneReplaySnpcNickname") /* registered by 0x734ef0 */
-LB(71e670, "PlayerBase", "_getCutSceneReplaySnpcCoordinate") /* registered by 0x735040 */
-LB(71e680, "PlayerBase", "_getCutSceneReplaySnpcSkin") /* registered by 0x735190 */
-LB(71e690, "PlayerBase", "_getCutSceneReplaySnpcPersonality") /* registered by 0x7352e0 */
-LB(71e6a0, "PlayerBase", "_cancelJobQuestCompleteTriple") /* registered by 0x735430 */
+LB(71e640, "PlayerBase",
+   "_isDoneAchievementRateList") /* registered by 0x72a730 */
+LB(71e650, "PlayerBase",
+   "_isCompletedCutSceneReplayQuest") /* registered by 0x72a880 */
+LB(71e660, "PlayerBase",
+   "_getCutSceneReplaySnpcNickname") /* registered by 0x734ef0 */
+LB(71e670, "PlayerBase",
+   "_getCutSceneReplaySnpcCoordinate") /* registered by 0x735040 */
+LB(71e680, "PlayerBase",
+   "_getCutSceneReplaySnpcSkin") /* registered by 0x735190 */
+LB(71e690, "PlayerBase",
+   "_getCutSceneReplaySnpcPersonality") /* registered by 0x7352e0 */
+LB(71e6a0, "PlayerBase",
+   "_cancelJobQuestCompleteTriple") /* registered by 0x735430 */
 LB(71e6b0, "PlayerBase", "_canStoreItem") /* registered by 0x72a9d0 */
 LB(71e6c0, "PlayerBase", "_countStoredItem") /* registered by 0x72ab20 */
 LB(71e6d0, "PlayerBase", "_getStoredItem") /* registered by 0x72ac70 */
-LB(71e6e0, "PlayerBase", "_setPositionDirectionInn") /* registered by 0x741250 */
+LB(71e6e0, "PlayerBase",
+   "_setPositionDirectionInn") /* registered by 0x741250 */
 LB(71e6f0, "PlayerBase", "_readyInnBed") /* registered by 0x735820 */
 LB(71e700, "PlayerBase", "_forceCameraTPSMode") /* registered by 0x735970 */
-LB(71e710, "PlayerBase", "_countHamletDefenseScore") /* registered by 0x735ac0 */
+LB(71e710, "PlayerBase",
+   "_countHamletDefenseScore") /* registered by 0x735ac0 */
 LB(71e720, "PlayerBase", "_getHamletDefenseScore") /* registered by 0x735c10 */
-LB(71e730, "PlayerBase", "_getHamletDefenseScoreAll") /* registered by 0x7413a0 */
+LB(71e730, "PlayerBase",
+   "_getHamletDefenseScoreAll") /* registered by 0x7413a0 */
 LB(71e740, "PlayerBase", "_getNMRushUpdateTime") /* registered by 0x735d60 */
