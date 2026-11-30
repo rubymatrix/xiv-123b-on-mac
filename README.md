@@ -1,4 +1,4 @@
-<a href="https://discord.gg/4vUKPgyvEp"><img src="docs/images/xiv_banner.webp" alt="XIV on Anything: join the community on Discord"></a>
+<a href="https://discord.gg/4vUKPgyvEp"><img src="docs/images/discord_banner_watercolor.webp" alt="XIV on Anything: join the community on Discord"></a>
 
 # XIV on Anything
 
