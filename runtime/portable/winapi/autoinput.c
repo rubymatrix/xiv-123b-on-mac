@@ -1143,6 +1143,13 @@ void xiv_probe_net(int out, uint16_t op, uint32_t src, const uint8_t *p,
 void xiv_discord_net(int out, uint16_t op, uint32_t src, const uint8_t *p,
 		     uint32_t n); /* xiv_discord.c */
 int xiv_discord_on(void);
+/* The test plugin's packet tap (plugins/xivtest); a no-op without it. */
+__attribute__((weak)) void xivtest_net(int out, uint16_t op, uint32_t src,
+				       uint32_t dst, const uint8_t *p,
+				       uint32_t n)
+{
+	(void)out, (void)op, (void)src, (void)dst, (void)p, (void)n;
+}
 
 static void net_msg(int out, const uint8_t *sub, uint32_t size)
 {
@@ -1156,6 +1163,12 @@ static void net_msg(int out, const uint8_t *sub, uint32_t size)
 	       m->plen < sizeof m->pay ? m->plen : sizeof m->pay);
 	m->seq = ++g_net_seq;
 	xiv_probe_net(out, m->op, m->src, sub + 0x20, size - 0x20);
+	{
+		uint32_t dst;
+
+		memcpy(&dst, sub + 8, 4);
+		xivtest_net(out, m->op, m->src, dst, sub + 0x20, size - 0x20);
+	}
 	xiv_discord_net(out, m->op, m->src, sub + 0x20, size - 0x20);
 	if (g_net_trace && m->op != 0x00CA && m->op != 0x00CF &&
 	    m->op != 0x0001 && m->op != 0x0002) {

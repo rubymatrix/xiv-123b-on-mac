@@ -166,6 +166,10 @@ void xiv_direct_login_init(void); /* xiv_direct_login.c */
 void xiv_discord_init(void); /* xiv_discord.c */
 void xiv_groundsnap_init(void); /* xiv_groundsnap.c */
 void xiv_probe_init(void);
+/* The test plugin's start (plugins/xivtest); a no-op without it. */
+__attribute__((weak)) void xivtest_init(void)
+{
+}
 void sampler_start(void);
 void user32_main_tick(void);
 void xiv_set_documents(const char *host_dir);
@@ -299,6 +303,7 @@ int main(int argc, char **argv)
 	xiv_discord_init(); /* after direct login: both wrap NetworkModule's tick */
 	xiv_groundsnap_init();
 	xiv_probe_init();
+	xivtest_init();
 	ole_init();
 	user32_init();
 	d3d9_init();

@@ -8,6 +8,9 @@ out/
 *.DAT
 *.unpacked.*
 
+# The test plugin (Meteor Client Driver), checked out by hand (tools/build_posix.py)
+plugins/
+
 # Tooling noise
 __pycache__/
 *.pyc

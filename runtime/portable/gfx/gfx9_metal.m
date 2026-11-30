@@ -1924,6 +1924,7 @@ static uint32_t g_draw_errors;
 #include "gfx9_upscale_none.h" /* the iOS simulator: no MetalFX */
 #endif
 #include "gfx9_navdraw.h"
+#include "gfx9_hud.h" /* the test plugin's overlay */
 #if TARGET_OS_IPHONE
 #include "gfx9_touch.h" /* host/touch.c's controls */
 #endif

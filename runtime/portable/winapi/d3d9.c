@@ -1058,6 +1058,35 @@ void xiv_ui_report(
 const char *autoinput_frame(void); /* autoinput.c */
 void xiv_probe_frame(void); /* xiv_probe.c */
 void xiv_discord_frame(void); /* xiv_discord.c */
+/*
+ * The test plugin's frame hooks (plugins/xivtest, src/hosts/recomp.c), as
+ * no-ops for builds without it.
+ */
+__attribute__((weak)) void xivtest_frame(void)
+{
+}
+__attribute__((weak)) int xivtest_want_shot(void)
+{
+	return 0;
+}
+__attribute__((weak)) void xivtest_shot(const uint8_t *px, int w, int h,
+					int stride)
+{
+	(void)px, (void)w, (void)h, (void)stride;
+}
+__attribute__((weak)) int xivtest_overlay(const uint8_t **rgba, int *w, int *h)
+{
+	*rgba = NULL;
+	*w = *h = 0;
+	return 0;
+}
+__attribute__((weak)) void xivtest_overlay_place(int sw, int sh, int w, int h,
+						 int *x, int *y, int *s)
+{
+	(void)sw, (void)sh, (void)w, (void)h;
+	*x = *y = 0;
+	*s = 1;
+}
 static void prof_noop(uint64_t ns)
 {
 	(void)ns;
@@ -1085,12 +1114,32 @@ static void present(void)
 	Obj *bb = obj(g_dev.backbuffer);
 	G9Tex *t = bb ? surface_gpu(bb, &f, &l) : NULL;
 	g9_overlay(t);
+	if (t && bb && xivtest_want_shot()) {
+		/* the plugin's /screenshot: the frame before its overlay */
+		uint8_t *px =
+			(uint8_t *)malloc((size_t)bb->width * bb->height * 4);
+		if (px) {
+			g9_tex_read(t, 0, 0, px, bb->width * 4);
+			xivtest_shot(px, (int)bb->width, (int)bb->height,
+				     (int)bb->width * 4);
+			free(px);
+		}
+	}
+	{
+		const uint8_t *hud;
+		int hw, hh;
+		int changed = xivtest_overlay(&hud, &hw, &hh);
+
+		if (hud && t)
+			g9_hud(t, hud, hw, hh, changed, xivtest_overlay_place);
+	}
 	if (bb)
 		debug_shot(t, bb->width, bb->height);
 	{
 		/* XIV_INPUT_SCRIPT (autoinput.c): this frame's scripted input, and a screenshot it asks for */
 		const char *shot = autoinput_frame();
 		xiv_probe_frame();
+		xivtest_frame();
 		xiv_discord_frame();
 		if (shot && t) {
 			uint32_t w = bb->width, h = bb->height;

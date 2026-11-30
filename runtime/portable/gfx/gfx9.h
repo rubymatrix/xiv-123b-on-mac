@@ -157,6 +157,13 @@ void g9_draw(const G9Draw *d);
 void g9_present(G9Tex *backbuffer);
 /* Debug overlays over the finished frame (the navmesh: navdraw.h), before it is shot or presented. */
 void g9_overlay(G9Tex *backbuffer);
+/*
+ * The test plugin's overlay: an RGBA image (straight alpha) drawn where `place`
+ * puts it, uploaded again when `changed` (gfx9_hud.h). Only Metal draws it.
+ */
+void g9_hud(G9Tex *backbuffer, const uint8_t *rgba, int w, int h, int changed,
+	    void (*place)(int sw, int sh, int w, int h, int *x, int *y,
+			  int *scale));
 /* the frame rate presents are paced to (gfx9_metal.m pace_set): the host passes it to the game's limiter */
 extern void (*g9_pace_hook)(uint32_t fps);
 uint64_t g9_pace_refresh_ns(

@@ -46,9 +46,25 @@ WRAPS += ',snap_ground=0x660f70,actor_setpos=0x7ce080'
 # the client's Lua C++ bindings, watched by the probe (host/xiv_probe.c, XIV_PROBE)
 WRAPS += ''.join(',lb_%s=0x%s' % (a, a) for a in re.findall(r'^LB\((\w+),', open(
     os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'host/xiv_probe_binds.h')).read(), re.M))
+# The test plugin, when checked out at plugins/xivtest: its hooks
+# (include/hooks.def) become wraps and its sources join the game's. A Lua
+# binding the probe already wraps is chained by the plugin instead. Adding or
+# removing the plugin needs a fresh `translate`.
+TEST_PLUGIN = 'plugins/xivtest'
+TEST_HOOKS = os.path.join(ROOT, TEST_PLUGIN, 'include', 'hooks.def')
+HAS_TEST_PLUGIN = os.path.exists(TEST_HOOKS)
+if HAS_TEST_PLUGIN:
+    _BINDS = {a.lower() for a in re.findall(r',lb_(\w+)=', WRAPS)}
+    with open(TEST_HOOKS, encoding='utf-8') as _f:
+        _HOOKS = re.findall(r'^XT_HOOK\((\w+), (0x[0-9a-fA-F]+),', _f.read(),
+                            re.M)
+    WRAPS += ''.join(f',xt_{n}={a}' for n, a in _HOOKS
+                     if f'{int(a, 16):x}' not in _BINDS)
 GEN = 'generated/ffxivgame'
 # every folder of our own headers: the runtime, its Win32 and graphics layers, the game host
 INCLUDE_DIRS = ('runtime', 'runtime/portable', 'runtime/portable/winapi', 'runtime/portable/gfx', 'host', 'host/signin')
+if HAS_TEST_PLUGIN:
+    INCLUDE_DIRS += (TEST_PLUGIN + '/include', TEST_PLUGIN + '/src/core')
 CFLAGS = (['-O2', '-mcpu=apple-m1', '-std=c11', '-g', '-DRT_GUEST_WINDOW', '-DRT_GUEST_FIXED=0x20000000000ull', '-fno-strict-aliasing']
           + sum((['-I', d] for d in INCLUDE_DIRS), []) + ['-I', GEN])
 GEN_FLAGS = ['-O3', '-mcpu=apple-m1', '-flto=thin', '-w']  # speed over build time: these are the game's code
@@ -61,6 +77,9 @@ PORTABLE = ['runtime/runtime.c', 'runtime/portable/plat_posix.c', 'runtime/porta
             'host/xiv_misc.c', 'runtime/portable/fiber.c', 'host/xiv_ui.c', 'host/xiv_probe.c', 'runtime/portable/sampler_posix.c',
             'host/xiv_native.c', 'host/xiv_direct_login.c', 'host/xiv_groundsnap.c',
             'host/xiv_discord.c', 'platforms/macos/app_icon.m']
+if HAS_TEST_PLUGIN:
+    PORTABLE += sorted(glob.glob(TEST_PLUGIN + '/src/core/*.c', root_dir=ROOT))
+    PORTABLE.append(TEST_PLUGIN + '/src/hosts/recomp.c')
 
 
 # Win32 shims on SDL3 (windowing, input, timers, sockets, audio) shared with FFXI.
@@ -136,7 +155,8 @@ def run_lto(cmd, cache, modules):
 def newest_header():
     newest = 0
     for d in INCLUDE_DIRS:
-        for f in glob.glob(os.path.join(ROOT, d, '*.h')):
+        for f in glob.glob(os.path.join(ROOT, d, '*.h')) + glob.glob(
+                os.path.join(ROOT, d, '*.def')):
             newest = max(newest, os.path.getmtime(f))
     return newest
 
@@ -258,7 +278,9 @@ def xivboot(exe, run_it, extra, debug=False, opt='-O1', pgo=None, hosts=()):
 
 
 # the launcher programs: no game hooks, their own translation each (host/xivexe.c)
-EXE_PORTABLE = [p for p in PORTABLE if not re.search(r'xiv_(ui|probe|native|direct_login|groundsnap|discord)\.c$', p)]
+GAME_ONLY = (r'xiv_(ui|probe|native|direct_login|groundsnap|discord)\.c$'
+             r'|^plugins/')
+EXE_PORTABLE = [p for p in PORTABLE if not re.search(GAME_ONLY, p)]
 EXE_HOST = [p for p in HOST if 'xaudio2' not in p] + ['runtime/portable/winapi/k32_launch.c', 'platforms/macos/ui_appkit.m', 'platforms/macos/webbrowser.m', 'runtime/portable/winapi/winhttp.c']
 
 

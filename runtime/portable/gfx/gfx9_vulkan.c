@@ -4639,6 +4639,14 @@ void g9_overlay(G9Tex *backbuffer)
 	(void)backbuffer;
 }
 
+void g9_hud(G9Tex *backbuffer, const uint8_t *rgba, int w, int h, int changed,
+	    void (*place)(int sw, int sh, int w, int h, int *x, int *y,
+			  int *scale))
+{
+	(void)backbuffer, (void)rgba, (void)w, (void)h, (void)changed,
+		(void)place;
+}
+
 void g9_resize(uint32_t w, uint32_t h)
 {
 	(void)w,
