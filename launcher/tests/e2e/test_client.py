@@ -1,12 +1,17 @@
-"""The client rebuild check before Play: runtime.json from a local stand-in for xiv-on-anything's
-main against the stamp beside the built client, with stand-ins for xiv_install.py and
-build_posix.py that make a fake xivboot."""
+"""The client rebuild check before Play.
+
+runtime.json from a local stand-in for xiv-on-anything's main against the stamp
+beside the built client, with stand-ins for xiv_install.py and build_posix.py
+that make a fake xivboot.
+"""
 
 import json
 import os
+import tempfile
 import time
 
-from fixtures import GAME, bump_client, client_repo, patch_path, runtime_json, zipatch
+from fixtures import (GAME, bump_client, client_repo, patch_path, runtime_json,
+                      zipatch)
 from harness import LauncherTest, fake_game, runs, server_entry
 from servers import LoginServer, PatchServer
 
@@ -19,16 +24,20 @@ class ClientTest(LauncherTest):
     def launcher_env(self):
         self.repo = client_repo(os.path.join(self.app_tmp(), 'xiv-on-anything'))
         self.patches = PatchServer().start()
-        self.patches.file(patch_path(GAME, V1), zipatch({'ffxivgame.exe': b'MZ game'}))
+        self.patches.file(patch_path(GAME, V1),
+                          zipatch({'ffxivgame.exe': b'MZ game'}))
         self.patches.file('runtime.json', runtime_json('0.1.0'))
         self.patches.make_manifest()
-        env = {'XIV_PATCH_SERVER': self.patches.url, 'XIV_LAUNCHER_CLIENT_REPO': self.repo, **self.extra_env()}
+        env = {
+            'XIV_PATCH_SERVER': self.patches.url,
+            'XIV_LAUNCHER_CLIENT_REPO': self.repo,
+            **self.extra_env()
+        }
         if self.online:
             env['XIV_LAUNCHER_RUNTIME_URL'] = self.patches.url + '/runtime.json'
         return env
 
     def app_tmp(self):
-        import tempfile
         self._repo_tmp = tempfile.mkdtemp(prefix='xiv-e2e-repo-')
         self.addCleanup(__import__('shutil').rmtree, self._repo_tmp, True)
         return self._repo_tmp
@@ -40,7 +49,10 @@ class ClientTest(LauncherTest):
         self.servers.append(self.patches)
         self.login = self.serve(LoginServer())
         self.game = fake_game(self.tmp, game=V1)
-        self.home.write_settings({'servers': [server_entry(self.login)], 'game_dir': self.game})
+        self.home.write_settings({
+            'servers': [server_entry(self.login)],
+            'game_dir': self.game
+        })
 
     def src(self, *p):
         return self.home.sub('source', *p)
@@ -57,7 +69,8 @@ class ClientTest(LauncherTest):
         deadline = time.time() + 60
         while len(self.played()) < expect_runs:
             if time.time() > deadline:
-                raise AssertionError('the client did not start: ' + self.play_error())
+                raise AssertionError('the client did not start: ' +
+                                     self.play_error())
             time.sleep(0.2)
         self.d.wait("action === 'play' && !$('action').disabled", 30)
 
@@ -67,18 +80,25 @@ class ClientTest(LauncherTest):
 
 
 class Builds(ClientTest):
+    """Building a missing or outdated client before Play."""
+
     def test_missing_client_is_built_then_matches(self):
         st = self.d.invoke('client_status')
-        self.assertEqual((st['ready'], st['latest'], st['built']), (False, '0.1.0', None))
+        self.assertEqual((st['ready'], st['latest'], st['built']),
+                         (False, '0.1.0', None))
         self.sign_in()
         self.play(1)
         self.assertEqual(len(self.builds()), 1)
         build = self.builds()[0]
-        self.assertEqual(build[:3], ['xivboot', '--exe', os.path.join(self.game, 'ffxivgame.exe')])
+        self.assertEqual(
+            build[:3],
+            ['xivboot', '--exe',
+             os.path.join(self.game, 'ffxivgame.exe')])
         self.assertIn('--login-host', build)
         install = runs(self.src('install-runs.json'))[0]['args']
         self.assertIn('--no-unpack', install)
-        self.assertEqual(install[install.index('--app-dir') + 1], self.home.sub('data', 'client'))
+        self.assertEqual(install[install.index('--app-dir') + 1],
+                         self.home.sub('data', 'client'))
         self.assertEqual(self.stamp(), '0.1.0')
         self.assertTrue(self.d.invoke('client_status')['ready'])
         # it matches main now: the next Play builds nothing
@@ -91,15 +111,18 @@ class Builds(ClientTest):
         bump_client(self.repo, '0.2.0')
         self.patches.file('runtime.json', runtime_json('0.2.0'))
         st = self.d.invoke('client_status')
-        self.assertEqual((st['ready'], st['built'], st['latest']), (False, '0.1.0', '0.2.0'))
+        self.assertEqual((st['ready'], st['built'], st['latest']),
+                         (False, '0.1.0', '0.2.0'))
         self.play(2)
         self.assertEqual(len(self.builds()), 2)
         self.assertEqual(self.stamp(), '0.2.0')
 
 
 class TooNew(ClientTest):
+
     def test_min_launcher_too_new(self):
-        self.patches.file('runtime.json', runtime_json('0.3.0', min_launcher='99.0.0'))
+        self.patches.file('runtime.json',
+                          runtime_json('0.3.0', min_launcher='99.0.0'))
         self.assertTrue(self.d.invoke('client_status')['launcher_too_old'])
         self.sign_in()
         self.d.wait("action === 'play'", 30)
@@ -109,6 +132,7 @@ class TooNew(ClientTest):
 
 
 class BuildFails(ClientTest):
+
     def extra_env(self):
         return {'FAKE_BUILD_FAIL': '1'}
 
@@ -121,14 +145,18 @@ class BuildFails(ClientTest):
 
 
 class Offline(ClientTest):
+    """The client check with no runtime.json to fetch."""
     online = False
 
     def test_offline_uses_the_sources_own_version(self):
-        self.assertIsNone(self.d.invoke('client_status')['latest'])  # no sources yet, no network
+        self.assertIsNone(self.d.invoke('client_status')
+                          ['latest'])  # no sources yet, no network
         self.sign_in()
         self.play(1)
         st = self.d.invoke('client_status')
-        self.assertEqual((st['ready'], st['latest'], st['built']), (True, '0.1.0', '0.1.0'))
+        self.assertEqual((st['ready'], st['latest'], st['built']),
+                         (True, '0.1.0', '0.1.0'))
         self.play(2)
         self.assertEqual(len(self.builds()), 1)
-        self.assertFalse([r for r in self.patches.requests if r['path'] == '/runtime.json'])
+        self.assertFalse(
+            [r for r in self.patches.requests if r['path'] == '/runtime.json'])

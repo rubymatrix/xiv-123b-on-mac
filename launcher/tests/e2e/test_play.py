@@ -1,5 +1,8 @@
-"""Play: the session handed to a stand-in xivboot (its arguments and environment), its exit code,
-and a client or game that is missing."""
+"""Play.
+
+The session handed to a stand-in xivboot (its arguments and environment), its
+exit code, and a client or game that is missing.
+"""
 
 import os
 import time
@@ -17,7 +20,8 @@ class PlayTest(LauncherTest):
 
     def launcher_env(self):
         self.patches = PatchServer().start()
-        self.patches.file(patch_path(GAME, V1), zipatch({'ffxivgame.exe': b'MZ game'}))
+        self.patches.file(patch_path(GAME, V1),
+                          zipatch({'ffxivgame.exe': b'MZ game'}))
         self.patches.make_manifest()
         return {'XIV_PATCH_SERVER': self.patches.url, **self.extra_env()}
 
@@ -29,8 +33,13 @@ class PlayTest(LauncherTest):
         self.login = self.serve(LoginServer())
         self.game = fake_game(self.tmp, game=V1, exe=self.has_exe)
         self.program, self.record = fake_xivboot(self.tmp)
-        boot = self.program if self.xivboot == 'fake' else os.path.join(self.tmp, 'nowhere', 'xivboot')
-        self.home.write_settings({'servers': [server_entry(self.login, lobby='lobby.test')], 'game_dir': self.game, 'xivboot': boot})
+        boot = self.program if self.xivboot == 'fake' else os.path.join(
+            self.tmp, 'nowhere', 'xivboot')
+        self.home.write_settings({
+            'servers': [server_entry(self.login, lobby='lobby.test')],
+            'game_dir': self.game,
+            'xivboot': boot
+        })
 
     def play(self):
         self.sign_in()
@@ -39,18 +48,23 @@ class PlayTest(LauncherTest):
 
 
 class Plays(PlayTest):
+    """What the client gets when the game starts."""
+
     def test_session_and_lobby_reach_the_client(self):
         self.play()
-        self.d.wait(f'true', 1)
+        self.d.wait('true', 1)
         deadline = time.time() + 20
         while not runs(self.record) and time.time() < deadline:
             time.sleep(0.2)
         run = runs(self.record)[0]
-        self.assertEqual(run['args'], [os.path.join(self.game, 'ffxivgame.exe'), self.game])
+        self.assertEqual(run['args'],
+                         [os.path.join(self.game, 'ffxivgame.exe'), self.game])
         self.assertEqual(run['env']['XIV_LOBBY'], 'lobby.test')
         self.assertEqual(run['env']['XIV_TICK'], '0x10000')
-        self.assertTrue(run['env']['XIV_ARGS'].startswith('sqex0002') and run['env']['XIV_ARGS'].endswith('!////'))
-        self.assertEqual(os.path.realpath(run['cwd']), os.path.realpath(self.tmp))
+        self.assertTrue(run['env']['XIV_ARGS'].startswith('sqex0002') and
+                        run['env']['XIV_ARGS'].endswith('!////'))
+        self.assertEqual(os.path.realpath(run['cwd']),
+                         os.path.realpath(self.tmp))
         # back when the game quits, ready to play again
         self.d.wait("action === 'play' && !$('action').disabled", 20)
         with open(self.home.sub('logs', 'game.log')) as f:
@@ -58,6 +72,7 @@ class Plays(PlayTest):
 
 
 class ExitCode(PlayTest):
+
     def extra_env(self):
         return {'FAKE_XIVBOOT_EXIT': '3'}
 

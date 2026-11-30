@@ -1,4 +1,7 @@
-"""The Steam Deck parts, stubs until the Linux client builds: platform detection and Add to Steam."""
+"""The Steam Deck parts, stubs until the Linux client builds.
+
+Platform detection and Add to Steam.
+"""
 
 import sys
 import unittest
@@ -17,4 +20,5 @@ class Deck(LauncherTest):
     def test_add_to_steam_is_a_stub(self):
         with self.assertRaises(AssertionError) as e:
             self.d.invoke('add_to_steam')
-        self.assertIn('Adding to Steam comes with the Linux client.', str(e.exception))
+        self.assertIn('Adding to Steam comes with the Linux client.',
+                      str(e.exception))

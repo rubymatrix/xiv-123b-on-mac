@@ -1,10 +1,14 @@
-"""The end-to-end tests' harness: a launcher started with a home of its own and driven through its
-test driver (src-tauri/src/driver.rs).
+"""The end-to-end tests' harness.
 
-Nothing here touches a real setup: each launcher gets XIV_LAUNCHER_HOME (its config, data, logs,
-cache, the client's sources and the game in a temporary folder), XIV_LAUNCHER_OFFLINE (nothing from
-the internet) and XIV_LAUNCHER_HIDDEN (no window on the screen), and the window's native dialogs
-are replaced by stand-ins that answer what a test says. Servers are local: servers.py.
+A launcher started with a home of its own and driven through its test driver
+(src-tauri/src/driver.rs).
+
+Nothing here touches a real setup: each launcher gets XIV_LAUNCHER_HOME (its
+config, data, logs, cache, the client's sources and the game in a temporary
+folder), XIV_LAUNCHER_OFFLINE (nothing from the internet) and
+XIV_LAUNCHER_HIDDEN (no window on the screen), and the window's native dialogs
+are replaced by stand-ins that answer what a test says. Servers are local:
+servers.py.
 
 Targets (XIV_E2E_TARGET, run.py --target):
   desktop   src-tauri/target/debug/xiv-launcher
@@ -22,13 +26,14 @@ import tempfile
 import time
 import unittest
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+ROOT = os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TAURI = os.path.join(ROOT, 'src-tauri')
 TARGET = os.environ.get('XIV_E2E_TARGET', 'desktop')
 
 # What a test launcher must never inherit from the shell that runs the tests.
-SCRUB = ('XIV_PATCH_SERVER', 'XIV_SOURCE', 'XIV_LAUNCHER_RUNTIME_URL', 'XIV_LAUNCHER_CLIENT_REPO',
-         'XIV_LAUNCHER_DISC_HASHES', 'XIV_DECK')
+SCRUB = ('XIV_PATCH_SERVER', 'XIV_SOURCE', 'XIV_LAUNCHER_RUNTIME_URL',
+         'XIV_LAUNCHER_CLIENT_REPO', 'XIV_LAUNCHER_DISC_HASHES', 'XIV_DECK')
 
 
 def free_port():
@@ -38,48 +43,67 @@ def free_port():
 
 
 def binary(name='xiv-launcher'):
-    return os.environ.get('XIV_E2E_BINARY') if name == 'xiv-launcher' and os.environ.get('XIV_E2E_BINARY') \
-        else os.path.join(TAURI, 'target', 'debug', name)
+    if name == 'xiv-launcher' and os.environ.get('XIV_E2E_BINARY'):
+        return os.environ.get('XIV_E2E_BINARY')
+    return os.path.join(TAURI, 'target', 'debug', name)
 
 
 class JsError(AssertionError):
     """The page threw, or the driver could not run the script."""
 
 
-# Stand-ins for what no driver can click: the dialog plugin's file picker and questions, the
-# opener (links leave for the browser), alert and confirm. Each call is recorded in
-# window.__xivTest.dialogs and answered from window.__xivTest.answers (a queue per kind), else a default.
-STUBS = r"""
-const t = (window.__xivTest ??= { dialogs: [], answers: {} });
-const next = (kind, fallback) => { const q = t.answers[kind]; return q && q.length ? q.shift() : fallback; };
-const d = window.__TAURI__.dialog, o = window.__TAURI__.opener;
-if (!d.__xivStubbed) {
-  d.open = async (opt) => { t.dialogs.push({ kind: 'open', options: opt ?? null }); return next('open', null); };
-  d.ask = async (m, opt) => { t.dialogs.push({ kind: 'ask', text: String(m) }); return next('ask', true); };
-  d.confirm = async (m, opt) => { t.dialogs.push({ kind: 'confirm', text: String(m) }); return next('confirm', true); };
-  d.message = async (m, opt) => { t.dialogs.push({ kind: 'message', text: String(m) }); return next('message', 'Ok'); };
-  o.openUrl = async (url) => { t.dialogs.push({ kind: 'url', text: String(url) }); };
-  window.alert = (m) => { t.dialogs.push({ kind: 'alert', text: String(m) }); };
-  window.confirm = (m) => { t.dialogs.push({ kind: 'confirm', text: String(m) }); return next('confirm', true); };
-  d.__xivStubbed = true;
-}
-return true;
-"""
+# Stand-ins for what no driver can click: the dialog plugin's file picker and
+# questions, the opener (links leave for the browser), alert and confirm. Each
+# call is recorded in window.__xivTest.dialogs and answered from
+# window.__xivTest.answers (a queue per kind), else a default.
+STUBS = (
+    '\n'
+    'const t = (window.__xivTest ??= { dialogs: [], answers: {} });\n'
+    'const next = (kind, fallback) => { const q = t.answers[kind]; '
+    'return q && q.length ? q.shift() : fallback; };\n'
+    'const d = window.__TAURI__.dialog, o = window.__TAURI__.opener;\n'
+    'if (!d.__xivStubbed) {\n'
+    "  d.open = async (opt) => { t.dialogs.push({ kind: 'open', "
+    "options: opt ?? null }); return next('open', null); };\n"
+    "  d.ask = async (m, opt) => { t.dialogs.push({ kind: 'ask', "
+    "text: String(m) }); return next('ask', true); };\n"
+    "  d.confirm = async (m, opt) => { t.dialogs.push({ kind: 'confirm', "
+    "text: String(m) }); return next('confirm', true); };\n"
+    "  d.message = async (m, opt) => { t.dialogs.push({ kind: 'message', "
+    "text: String(m) }); return next('message', 'Ok'); };\n"
+    "  o.openUrl = async (url) => { t.dialogs.push({ kind: 'url', "
+    'text: String(url) }); };\n'
+    "  window.alert = (m) => { t.dialogs.push({ kind: 'alert', "
+    'text: String(m) }); };\n'
+    "  window.confirm = (m) => { t.dialogs.push({ kind: 'confirm', "
+    "text: String(m) }); return next('confirm', true); };\n"
+    '  d.__xivStubbed = true;\n'
+    '}\n'
+    'return true;\n')
 
-PRELUDE = r"""
-const shown = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.closest('[hidden]');
-const find = (sel, text) => [...document.querySelectorAll(sel)].filter((el) => text == null || el.textContent.includes(text));
-const visible = (sel, text) => find(sel, text).filter(shown);
-"""
+PRELUDE = (
+    '\n'
+    'const shown = (el) => !!el && el.getClientRects().length > 0'
+    " && getComputedStyle(el).visibility !== 'hidden'"
+    " && !el.closest('[hidden]');\n"
+    'const find = (sel, text) => [...document.querySelectorAll(sel)]'
+    '.filter((el) => text == null || el.textContent.includes(text));\n'
+    'const visible = (sel, text) => find(sel, text).filter(shown);\n')
 
 
 class Driver:
+    """Runs scripts in one launcher's window through its test driver."""
+
     def __init__(self, port):
         self.port = port
 
     def js(self, body, timeout=60):
-        """Runs `body` (an async function's body) in the window; its return value."""
-        with socket.create_connection(('127.0.0.1', self.port), timeout=timeout + 5) as s:
+        """Runs `body` (an async function's body) in the window.
+
+        Returns its return value.
+        """
+        with socket.create_connection(('127.0.0.1', self.port),
+                                      timeout=timeout + 5) as s:
             s.sendall((json.dumps({'js': PRELUDE + body}) + '\n').encode())
             data = b''
             while not data.endswith(b'\n'):
@@ -93,45 +117,67 @@ class Driver:
         return r.get('value')
 
     def ready(self, timeout=30):
-        """Waits until the window answers and has its first status, then puts the stand-ins in."""
+        """Waits until the window answers and has its first status.
+
+        Then puts the stand-ins in.
+        """
         deadline = time.time() + timeout
         last = None
         while time.time() < deadline:
             try:
-                if self.js('return document.readyState === "complete" && !!window.__TAURI__ && status !== null', timeout=5):
+                if self.js(
+                        'return document.readyState === "complete"'
+                        ' && !!window.__TAURI__ && status !== null',
+                        timeout=5):
                     self.js(STUBS)
                     return
             except (OSError, JsError, ValueError) as e:
                 last = e
             time.sleep(0.25)
-        raise AssertionError(f'the launcher did not answer on {self.port}: {last}')
+        raise AssertionError(
+            f'the launcher did not answer on {self.port}: {last}')
 
     def invoke(self, cmd, args=None, timeout=60):
         """One of the app's commands, as the window calls it."""
-        return self.js(f'return await window.__TAURI__.core.invoke({json.dumps(cmd)}, {json.dumps(args or {})});', timeout)
+        return self.js(
+            'return await window.__TAURI__.core.invoke('
+            f'{json.dumps(cmd)}, {json.dumps(args or {})});', timeout)
 
     def text(self, selector='body'):
-        return self.js(f'const el = document.querySelector({json.dumps(selector)}); return el ? el.innerText : null;')
+        return self.js(
+            f'const el = document.querySelector({json.dumps(selector)}); '
+            'return el ? el.innerText : null;')
 
     def shown(self, selector, text=None):
-        return self.js(f'return visible({json.dumps(selector)}, {json.dumps(text)}).length > 0;')
+        return self.js(
+            f'return visible({json.dumps(selector)}, {json.dumps(text)})'
+            '.length > 0;')
 
     def click(self, selector, text=None):
+        sel = json.dumps(selector)
+        shown_text = json.dumps(text or '')
         return self.js(
-            f'const el = visible({json.dumps(selector)}, {json.dumps(text)})[0]; '
-            f'if (!el) throw new Error("nothing shown matches " + {json.dumps(selector)} + " " + {json.dumps(text or "")}); '
+            f'const el = visible({sel}, {json.dumps(text)})[0]; '
+            'if (!el) throw new Error("nothing shown matches " + '
+            f'{sel} + " " + {shown_text}); '
             'el.scrollIntoView({block: "center"}); el.click(); return true;')
 
     def fill(self, selector, value):
+        sel = json.dumps(selector)
         return self.js(
-            f'const el = document.querySelector({json.dumps(selector)}); if (!el) throw new Error("no " + {json.dumps(selector)}); '
-            f'if (el.type === "checkbox" || el.type === "radio") el.checked = !!{json.dumps(value)}; '
+            f'const el = document.querySelector({sel}); '
+            f'if (!el) throw new Error("no " + {sel}); '
+            'if (el.type === "checkbox" || el.type === "radio") '
+            f'el.checked = !!{json.dumps(value)}; '
             f'else el.value = {json.dumps(value)}; '
-            'el.dispatchEvent(new Event("input", {bubbles: true})); el.dispatchEvent(new Event("change", {bubbles: true})); return true;')
+            'el.dispatchEvent(new Event("input", {bubbles: true})); '
+            'el.dispatchEvent(new Event("change", {bubbles: true})); '
+            'return true;')
 
     def value(self, selector):
-        return self.js(f'const el = document.querySelector({json.dumps(selector)}); '
-                       'return el.type === "checkbox" ? el.checked : el.value;')
+        return self.js(
+            f'const el = document.querySelector({json.dumps(selector)}); '
+            'return el.type === "checkbox" ? el.checked : el.value;')
 
     def wait(self, condition, timeout=20, what=None):
         """Waits until `condition` (a JS expression) is truthy; its value."""
@@ -141,35 +187,58 @@ class Driver:
             if v:
                 return v
             if time.time() > deadline:
-                raise AssertionError(f'not after {timeout:g} s: {what or condition}\n  window: {self.snapshot()}')
+                raise AssertionError(f'not after {timeout:g} s: '
+                                     f'{what or condition}\n'
+                                     f'  window: {self.snapshot()}')
             time.sleep(0.2)
 
     def snapshot(self):
         """What the window's panel says, for a failure's message."""
         try:
-            return self.js('return ["status-line", "time-line", "bytes-line", "play-error", "signin-error"]'
-                           '.map((id) => id + ": " + ($(id)?.innerText || "").trim()).join(" | ") + " | action: " + action;')
-        except Exception as e:
+            return self.js(
+                'return ["status-line", "time-line", "bytes-line", '
+                '"play-error", "signin-error"]'
+                '.map((id) => id + ": " + ($(id)?.innerText || "").trim())'
+                '.join(" | ") + " | action: " + action;')
+        # A failure message must come out whatever the window does.
+        except Exception as e:  # pylint: disable=broad-exception-caught
             return f'(unreadable: {e})'
 
     def wait_shown(self, selector, text=None, timeout=20):
-        return self.wait(f'visible({json.dumps(selector)}, {json.dumps(text)}).length > 0', timeout, f'{selector} {text or ""}')
+        return self.wait(
+            f'visible({json.dumps(selector)}, {json.dumps(text)}).length > 0',
+            timeout, f'{selector} ' + (text or ''))
 
     def wait_text(self, selector, text, timeout=20):
-        return self.wait(f'(document.querySelector({json.dumps(selector)})?.innerText || "").includes({json.dumps(text)})',
-                         timeout, f'{selector} says {text!r}')
+        return self.wait(
+            f'(document.querySelector({json.dumps(selector)})?.innerText'
+            f' || "").includes({json.dumps(text)})', timeout,
+            f'{selector} says {text!r}')
 
     def answer(self, kind, *values):
-        """Queues answers for the next native dialogs of `kind` (open, ask, confirm, message)."""
-        self.js(f'const q = (window.__xivTest.answers[{json.dumps(kind)}] ??= []); q.push(...{json.dumps(list(values))}); return q.length;')
+        """Queues answers for the next native dialogs of `kind`.
+
+        `kind` is open, ask, confirm or message.
+        """
+        self.js(f'const q = (window.__xivTest.answers[{json.dumps(kind)}] '
+                f'??= []); q.push(...{json.dumps(list(values))}); '
+                'return q.length;')
 
     def dialogs(self, clear=True):
-        """The native dialogs the window asked for (and links it opened) since the last call."""
-        return self.js('const d = window.__xivTest.dialogs.slice(); ' + ('window.__xivTest.dialogs.length = 0; ' if clear else '') + 'return d;')
+        """The native dialogs the window asked for since the last call.
+
+        Links it opened count too.
+        """
+        return self.js('const d = window.__xivTest.dialogs.slice(); ' + (
+            'window.__xivTest.dialogs.length = 0; ' if clear else '') +
+                       'return d;')
 
 
 class Home:
-    """The launcher's XIV_LAUNCHER_HOME: what it keeps, readable and writable by a test."""
+    """The launcher's XIV_LAUNCHER_HOME.
+
+    What it keeps, readable and writable by a test.
+    """
 
     def __init__(self, path):
         self.path = path
@@ -193,7 +262,10 @@ class Home:
 
 
 def installed_game(folder):
-    """A game folder the launcher takes as installed and up to date enough to sign in past."""
+    """A game folder the launcher takes as installed.
+
+    It is up to date enough to sign in past.
+    """
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, 'game.ver'), 'w') as f:
         f.write('2010.09.19.0000')
@@ -203,18 +275,32 @@ def installed_game(folder):
 
 
 def server_entry(login, name='Test server', lobby='127.0.0.1'):
-    """A server as settings.json and manifest.json list it, signing in at `login` (a LoginServer,
-    or a URL)."""
+    """A server as settings.json and manifest.json list it.
+
+    It signs in at `login` (a LoginServer, or a URL).
+    """
     url = login if isinstance(login, str) else login.url
-    return {'name': name, 'login_url': url + '/login/', 'signup_url': url + '/login_su/create_user.php', 'lobby_host': lobby}
+    return {
+        'name': name,
+        'login_url': url + '/login/',
+        'signup_url': url + '/login_su/create_user.php',
+        'lobby_host': lobby
+    }
 
 
-def fake_game(parent, game='2010.09.18.0000', boot='2010.09.18.0000', exe=True, name='FINAL FANTASY XIV'):
-    """A folder the launcher takes for an install: ffxivboot.exe, the version files, and (patched)
-    ffxivgame.exe."""
+def fake_game(parent,
+              game='2010.09.18.0000',
+              boot='2010.09.18.0000',
+              exe=True,
+              name='FINAL FANTASY XIV'):
+    """A folder the launcher takes for an install.
+
+    It holds ffxivboot.exe, the version files, and (patched) ffxivgame.exe.
+    """
     path = os.path.join(parent, name)
     os.makedirs(path, exist_ok=True)
-    for f, data in (('ffxivboot.exe', b'MZ boot'), ('game.ver', game.encode()), ('boot.ver', boot.encode())):
+    for f, data in (('ffxivboot.exe', b'MZ boot'), ('game.ver', game.encode()),
+                    ('boot.ver', boot.encode())):
         with open(os.path.join(path, f), 'wb') as fh:
             fh.write(data)
     if exe:
@@ -223,14 +309,17 @@ def fake_game(parent, game='2010.09.18.0000', boot='2010.09.18.0000', exe=True, 
     return path
 
 
-# A recompiled client stand-in: records how it was started next to itself (xivboot-run.json:
-# arguments, folder, XIV_* environment, appended per run), then exits with FAKE_XIVBOOT_EXIT.
+# A recompiled client stand-in: records how it was started next to itself
+# (xivboot-run.json: arguments, folder, XIV_* environment, appended per run),
+# then exits with FAKE_XIVBOOT_EXIT.
 FAKE_XIVBOOT = r'''#!/usr/bin/env python3
 import json, os, sys, time
-record = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'xivboot-run.json')
+record = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                      'xivboot-run.json')
 runs = json.load(open(record)) if os.path.exists(record) else []
 runs.append({"args": sys.argv[1:], "cwd": os.getcwd(),
-             "env": {k: v for k, v in os.environ.items() if k in ("XIV_ARGS", "XIV_TICK", "XIV_LOBBY")}})
+             "env": {k: v for k, v in os.environ.items()
+                     if k in ("XIV_ARGS", "XIV_TICK", "XIV_LOBBY")}})
 json.dump(runs, open(record, "w"))
 print("fake xivboot running", flush=True)
 time.sleep(float(os.environ.get("FAKE_XIVBOOT_STAY", "0.3")))
@@ -260,7 +349,8 @@ class Launcher:
 
     def __init__(self, env=None):
         if TARGET != 'desktop':
-            raise unittest.SkipTest(f'target {TARGET} is not wired yet: the launcher has no app for it')
+            raise unittest.SkipTest(f'target {TARGET} is not wired yet: '
+                                    'the launcher has no app for it')
         self.tmp = tempfile.mkdtemp(prefix='xiv-e2e-')
         self.port = free_port()
         self.home = Home(os.path.join(self.tmp, 'home'))
@@ -272,13 +362,19 @@ class Launcher:
         env = dict(os.environ)
         for k in SCRUB:
             env.pop(k, None)
-        env.update(XIV_LAUNCHER_HOME=self.home.path, XIV_LAUNCHER_DRIVER=str(self.port), **self.env)
+        env.update(XIV_LAUNCHER_HOME=self.home.path,
+                   XIV_LAUNCHER_DRIVER=str(self.port),
+                   **self.env)
         if not os.environ.get('XIV_E2E_SHOW'):
             env['XIV_LAUNCHER_HIDDEN'] = '1'
         exe = binary()
         if not os.path.isfile(exe):
             raise AssertionError(f'no {exe}: run with --build')
-        self.proc = subprocess.Popen([exe], env=env, stdout=open(self.log, 'ab'), stderr=subprocess.STDOUT, cwd=self.tmp)
+        self.proc = subprocess.Popen([exe],
+                                     env=env,
+                                     stdout=open(self.log, 'ab'),
+                                     stderr=subprocess.STDOUT,
+                                     cwd=self.tmp)
         self.driver = Driver(self.port)
         self.driver.ready()
         return self.driver
@@ -317,8 +413,12 @@ class Launcher:
 
 
 class LauncherTest(unittest.TestCase):
-    """A test with a fresh launcher (self.app, its driver self.d, its home self.home). Override
-    setUpHome to write what it starts with; `env` adds to the launcher's environment."""
+    """A test with a fresh launcher.
+
+    The launcher is self.app, its driver self.d, its home self.home. Override
+    setUpHome to write what it starts with; `env` adds to the launcher's
+    environment.
+    """
 
     env = {}
 
@@ -330,18 +430,20 @@ class LauncherTest(unittest.TestCase):
         self.setUpHome()
         try:
             self.d = self.app.start()
-        except Exception:
+        except Exception as exc:
             out = self.app.output()
             self.app.cleanup()
             self.stop_servers()
-            raise AssertionError('the launcher did not start:\n' + out[-3000:])
+            raise AssertionError('the launcher did not start:\n' +
+                                 out[-3000:]) from exc
         self.addCleanup(self.stop_servers)
         self.addCleanup(self.app.cleanup)
 
     def launcher_env(self):
         return dict(self.env)
 
-    def setUpHome(self):
+    # Subclasses across the test files override it, in unittest's style.
+    def setUpHome(self):  # pylint: disable=invalid-name
         pass
 
     def serve(self, server):
@@ -353,7 +455,7 @@ class LauncherTest(unittest.TestCase):
         for s in self.servers:
             s.stop()
 
-    # --- what the window shows --------------------------------------------------------------------
+    # --- what the window shows ------------------------------------------------
 
     def status_line(self):
         return (self.d.text('#status-line') or '').strip()
@@ -362,9 +464,15 @@ class LauncherTest(unittest.TestCase):
         return (self.d.text('#play-error') or '').strip()
 
     def action(self):
-        return self.d.js('return { kind: action, label: $("action").textContent, enabled: !$("action").disabled };')
+        return self.d.js(
+            'return { kind: action, label: $("action").textContent, '
+            'enabled: !$("action").disabled };')
 
-    def sign_in(self, user='tester', password='secret', remember=False, wait=True):
+    def sign_in(self,
+                user='tester',
+                password='secret',
+                remember=False,
+                wait=True):
         self.d.wait_shown('#signin-form')
         self.d.fill('#user', user)
         self.d.fill('#password', password)
