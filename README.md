@@ -93,6 +93,7 @@ Start with [Building](docs/building.md) and the [repository layout](docs/layout.
 | [Platform guides](docs/platforms/README.md) | Step by step setup for every device |
 | [Installing](docs/install.md) | The Mac installer: install, patch and play |
 | [Building](docs/building.md) | Building it yourself |
+| [Code style](docs/style.md) | C, Python and Rust standards, comments, `tools/lint.py` |
 | [Scripted input](docs/scripted-input.md) | Driving the client from a script, for tests |
 | [iPhone and iPad](docs/platforms/ios-dev.md), [Android](docs/platforms/android-dev.md) | Developer notes for each port |
 | [Repository layout](docs/layout.md) | What lives where |

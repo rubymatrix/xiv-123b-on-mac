@@ -30,7 +30,8 @@ platforms/           each port's own code and packaging (guides: docs/platforms/
 tests/               runtime/ (sse_test.c), gfx/ (shader translator tests, metal_compile.m)
 tools/               the build: build_posix.py (macOS; Linux to come), build_ios.py, build_android.py
                      with android_deps.py, android_toolchain.py, android_icon.py; thirdparty.py
-                     (builds third_party/), vendor.py (refreshes it)
+                     (builds third_party/), vendor.py (refreshes it);
+                     lint.py (the style check, docs/style.md);
                      the install: xiv_install.py (disc -> app), xiv_unpack.c, xiv_patch.py,
                      xiv_progress.m; sign-in and running: xiv_login.py, xiv_run.py, xiv_args.py,
                      xiv_config.py, xivrun.sh, xivfg.sh, xivplay.sh; tests: xiv_e2e.sh, sm_test.sh,

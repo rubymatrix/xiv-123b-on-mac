@@ -1,0 +1,31 @@
+# Checks a pull request against docs/style.md: the lines it changes in C
+# (clang-format, the kernel's checkpatch.pl) and Python (pylint), and the
+# launcher's Rust with rustfmt.
+name: lint
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@v4
+        with:
+          path: build/lint
+          key: lint-${{ hashFiles('tools/lint.py', 'tools/lint_requirements.txt') }}
+      - name: Install lint tools
+        run: python3 tools/lint.py --setup
+      - name: Lint changed C and Python
+        run: python3 tools/lint.py --base origin/${{ github.base_ref }}
+      - name: Rust format
+        working-directory: launcher/src-tauri
+        run: cargo fmt --check
