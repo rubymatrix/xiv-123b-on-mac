@@ -1,0 +1,3 @@
+# Formatting-only commits, skipped by git blame (docs/style.md).
+# Reformat C to the Linux kernel layout and the launcher's Rust with rustfmt
+a9a28a7132c73bb32529c2ffe33068394d1bd9f4
