@@ -205,11 +205,49 @@ def changed_lines(base, prefixes):
             start = int(match.group(1))
             count = int(match.group(2) or 1)
             changes[path].update(range(start, start + count))
+    revs = formatting_revs(merge_base)
+    if revs:
+        for path, lines in changes.items():
+            if lines and is_ours(path):
+                changes[path] = lines & authored_lines(path, merge_base, revs)
     for path in git('ls-files', '--others', '--exclude-standard').split():
         changes[path] = None
     return {p: lines for p, lines in changes.items()
             if lines != set() and is_ours(p) and in_scope(p, prefixes)
             and os.path.isfile(os.path.join(ROOT, p))}
+
+
+def formatting_revs(merge_base):
+    """Formatting-only commits since the merge base.
+
+    They are listed in .git-blame-ignore-revs. Lines that only they touched
+    are not counted as changed, so a reformat does not flag old code.
+    """
+    path = os.path.join(ROOT, '.git-blame-ignore-revs')
+    if not os.path.exists(path):
+        return set()
+    with open(path, encoding='utf-8') as f:
+        listed = {line.split()[0] for line in f
+                  if line.strip() and not line.startswith('#')}
+    return listed & set(git('rev-list', merge_base + '..HEAD').split())
+
+
+def authored_lines(path, merge_base, revs):
+    """Lines of a working-tree file last changed after the merge base.
+
+    git blame skips the formatting commits, so a line only they touched
+    is blamed on the commit before them.
+    """
+    new = set(git('rev-list', merge_base + '..HEAD').split()) - revs
+    new.add('0' * 40)
+    out = git('blame', '--porcelain', '--ignore-revs-file',
+              os.path.join(ROOT, '.git-blame-ignore-revs'), '--', path)
+    lines = set()
+    for text in out.splitlines():
+        match = re.match(r'^([0-9a-f]{40}) \d+ (\d+)', text)
+        if match and match.group(1) in new:
+            lines.add(int(match.group(2)))
+    return lines
 
 
 def all_files(prefixes):
