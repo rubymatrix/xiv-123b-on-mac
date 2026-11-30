@@ -105,8 +105,34 @@ def sign_in_bahamut(server, user, password, signup=False):
     return sid
 
 
+def refusal(body, status):
+    """The note a Project-Meteor-Web form shows, or the HTTP status."""
+    err = re.search(r'class="note">([^<]*)<', body)
+    return err.group(1).strip() if err and err.group(1).strip() else status
+
+
+def sign_in_meteor_web(base, user, password, signup=False):
+    """Project-Meteor-Web: the same forms at the retail paths."""
+    if signup:
+        status, _, body = post(base + '/account/content/signup', {
+            'username': user, 'password': password,
+            'repeatPassword': password,
+            'email': f'{user}@localhost.test', 'createUser': '1'})
+        if 'class="done"' not in body:
+            raise SystemExit(f'sign-up refused: {refusal(body, status)}')
+    status, _, body = post(base + '/account/content/ffxivlogin',
+                           {'username': user, 'password': password,
+                            'login': '1'})
+    m = re.search(r'<x-sqexauth sid="([0-9A-Fa-f]{56})"', body)
+    if not m:
+        raise SystemExit(f'sign-in refused: {refusal(body, status)}')
+    return m.group(1)
+
+
 def sign_in_meteor(server, user, password, signup=False):
     base = server.rstrip('/')
+    if post(base + '/login/', {})[0] == 404:  # no PHP pages: Project-Meteor-Web
+        return sign_in_meteor_web(base, user, password, signup)
     if signup:
         status, loc, body = post(base + '/login_su/create_user.php', {
             'username': user, 'password': password, 'repeatPassword': password,
@@ -141,7 +167,9 @@ def main():
     ap.add_argument('--user')
     ap.add_argument('--signup', action='store_true', help='create the account first')
     ap.add_argument('--bahamut', action='store_true', help="sign in through Bahamut's auth API (--server is then its auth URL, e.g. http://127.0.0.1:8080)")
-    ap.add_argument('--meteor', action='store_true', help="sign in through Project Meteor's PHP login pages")
+    ap.add_argument('--meteor', action='store_true',
+                    help="sign in through Project Meteor's login pages "
+                    '(PHP or Project-Meteor-Web)')
     ap.add_argument('--kodama', action='store_true', help="sign in through the retail login route (--server is then its root, e.g. http://<host>:17741)")
     ap.add_argument('--game', default=DEFAULT_GAME, help='the FINAL FANTASY XIV folder')
     ap.add_argument('--tick', type=lambda s: int(s, 0), default=xiv_args.DEFAULT_TICK)
