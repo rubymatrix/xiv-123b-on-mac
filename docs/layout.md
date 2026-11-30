@@ -38,12 +38,14 @@ tools/               the build: build_posix.py (macOS; Linux to come), build_ios
   debug/             xivdbg.sh and lldb/ (the lldb session and its helpers), xiv_sample.py,
                      xivprobe.py, extract_shaders.py
   input/             scripted input routes (docs/scripted-input.md)
+launcher/            the XIV on Anything launcher (Tauri): installs from disc, patches to 1.23b,
+                     builds this client on the player's machine, signs in, plays (launcher/README.md)
 third_party/         SDL3 (and its UIKit tree, sdl3-ios), stb, unshield
 docs/                these guides; images/ (the README's screenshots), platforms/ (one guide per port)
 generated/           (gitignored) recompiler output
 build/               (gitignored)
 ```
 
-The launcher runs `tools/xiv_install.py`, `tools/build_posix.py`, `tools/build_ios.py` and
+The launcher (`launcher/`) runs `tools/xiv_install.py`, `tools/build_posix.py`, `tools/build_ios.py` and
 `tools/build_android.py` by those paths and reads `runtime.json` from main, so those stay where
 they are.

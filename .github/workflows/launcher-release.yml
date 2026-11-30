@@ -1,15 +1,12 @@
-# Builds the launcher for macOS, Windows and Linux and publishes them as one release of the client's
-# public repository (on-anything/xiv-on-anything). Installed launchers update from it
-# (src-tauri/src/selfupdate.rs).
+# Builds the launcher (launcher/) for macOS, Windows and Linux and publishes them as one release of
+# this repository. Installed launchers update from it (launcher/src-tauri/src/selfupdate.rs).
 #
-#   tools/release.sh       checks the version and pushes the tag v<version>, which runs this
+#   launcher/tools/release.sh   checks the version and pushes the tag v<version>, which runs this
 #
-# Each build uploads straight to a draft release on the public repository; publish adds latest.json
-# and SHA256SUMS, then makes it public. A failed run leaves the draft; running the tag again reuses it.
+# Each build uploads straight to a draft release; publish adds latest.json and SHA256SUMS, then makes
+# it public. A failed run leaves the draft; running the tag again reuses it.
 #
 # Secrets:
-#   XIV_PUBLIC_TOKEN                    a fine-grained token with Contents: read and write on
-#                                       on-anything/xiv-on-anything (publishes the release)
 #   TAURI_SIGNING_PRIVATE_KEY           the updater key (cargo tauri signer generate); its public
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  half is plugins.updater.pubkey in tauri.conf.json
 #
@@ -19,14 +16,17 @@
 #   XIV-on-Anything-windows-x64-setup.exe      the Windows installer (the updater runs it too)
 #   XIV-on-Anything-linux-x86_64.AppImage      Linux and the Steam Deck
 #   SHA256SUMS                                 of all of them
-name: Release
+name: Launcher release
 
 on:
   push:
     tags: ["v*"]
 
+permissions:
+  contents: write
+
 env:
-  PUBLIC_REPO: on-anything/xiv-on-anything
+  PUBLIC_REPO: ${{ github.repository }}
   TAURI_CLI: "@tauri-apps/cli@2"
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
       - id: v
         name: Version
         run: |
-          version="$(jq -r .version src-tauri/tauri.conf.json)"
+          version="$(jq -r .version launcher/src-tauri/tauri.conf.json)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::tag $GITHUB_REF_NAME, but tauri.conf.json says $version"
@@ -50,7 +50,7 @@ jobs:
     needs: check
     runs-on: ubuntu-latest
     env:
-      GH_TOKEN: ${{ secrets.XIV_PUBLIC_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
       VERSION: ${{ needs.check.outputs.version }}
     steps:
@@ -89,11 +89,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: launcher/src-tauri
       - name: Linux libraries and the Tauri CLI
         if: runner.os == 'Linux'
         run: |
-          # what tools/linux/Dockerfile installs (Ubuntu 22.04: the AppImage runs on glibc 2.35 and later)
+          # what launcher/tools/linux/Dockerfile installs (Ubuntu 22.04: the AppImage runs on glibc 2.35 and later)
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends build-essential pkg-config file patchelf xdg-utils squashfs-tools \
             libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libudev-dev libssl-dev
@@ -101,7 +101,7 @@ jobs:
 
       - name: Build (macOS)
         if: runner.os == 'macOS'
-        working-directory: src-tauri
+        working-directory: launcher/src-tauri
         run: |
           npx --yes "$TAURI_CLI" build --bundles app
           app="target/release/bundle/macos/XIV on Anything.app"
@@ -116,7 +116,7 @@ jobs:
 
       - name: Build (Windows)
         if: runner.os == 'Windows'
-        working-directory: src-tauri
+        working-directory: launcher/src-tauri
         run: |
           npx --yes "$TAURI_CLI" build --bundles nsis
           mkdir -p ../dist
@@ -126,6 +126,7 @@ jobs:
 
       - name: Build (Linux)
         if: runner.os == 'Linux'
+        working-directory: launcher
         run: |
           tools/linux/appimage.sh
           mkdir -p dist
@@ -135,14 +136,15 @@ jobs:
 
       - name: Upload to the draft release
         env:
-          GH_TOKEN: ${{ secrets.XIV_PUBLIC_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        working-directory: launcher
         run: gh release upload "$GITHUB_REF_NAME" --repo "$PUBLIC_REPO" --clobber dist/*
 
   publish:
     needs: [check, build]
     runs-on: ubuntu-latest
     env:
-      GH_TOKEN: ${{ secrets.XIV_PUBLIC_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: The draft's files
         run: |

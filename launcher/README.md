@@ -3,9 +3,8 @@
 ![Launcher](docs/screenshot.webp)
 
 The launcher for FINAL FANTASY XIV 1.23b private servers. It signs in, patches the install, builds
-the recompiled client from the player's own game files and starts it. The client itself, XIV on
-Anything, lives in the public [xiv-on-anything](https://github.com/on-anything/xiv-on-anything)
-repository; launcher releases are published there too.
+the recompiled client from the player's own game files and starts it. It lives in `launcher/` of
+the client's repository, XIV on Anything, and its releases are this repository's releases.
 
 ## Goals
 
@@ -67,7 +66,7 @@ like `xiv_install.py`.
 The client is built on the player's machine from their own install. On Play (macOS, when no client
 is chosen in Settings), the launcher:
 
-1. reads `runtime.json` from xiv-on-anything's `main` (at its newest commit, so never stale) and
+1. reads `runtime.json` from this repository's `main` (at its newest commit, so never stale) and
    the stamp beside the built client (`build/runtime.json`);
 2. when they differ or nothing is built, gets the sources (`~/Library/Application Support/FFXIV1_0/source`,
    the same folder the client's `install.sh` uses), runs `tools/xiv_install.py --no-unpack` (Python
@@ -76,16 +75,16 @@ is chosen in Settings), the launcher:
 3. starts `build/xivboot`.
 
 `min_launcher` in `runtime.json` names the oldest launcher that can build that client: an older
-one asks to be updated first. A development (debug) build uses an `xiv-recomp` checkout beside
-this one when there is one, and never fetches into it. `XIV_SOURCE` points at any other checkout.
-The client's repository layout is in its `docs/layout.md`.
+one asks to be updated first. A development (debug) build uses the checkout it was built from and
+never fetches into it. `XIV_SOURCE` points at any other checkout. The repository layout is in
+`docs/layout.md`.
 
 Linux, the Steam Deck and Windows build the same way once the client builds there. Until then
 `client.rs` says so, and the Steam Deck parts in `deck.rs` are stubs.
 
 ## Building
 
-Needs Rust and the Tauri CLI (`cargo install tauri-cli --version "^2"`).
+Commands below run from `launcher/`. Needs Rust and the Tauri CLI (`cargo install tauri-cli --version "^2"`).
 
 ```sh
 cd src-tauri
@@ -124,16 +123,15 @@ Bump `version` in `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml`, commit
 tools/release.sh
 ```
 
-It tags the commit `v<version>` and pushes the tag. `.github/workflows/release.yml` then builds
-macOS (Apple silicon), Windows and Linux and publishes them as a release of
-[xiv-on-anything](https://github.com/on-anything/xiv-on-anything/releases): the Mac zip, the
+It tags the commit `v<version>` and pushes the tag. `.github/workflows/launcher-release.yml` then
+builds macOS (Apple silicon), Windows and Linux and publishes them as a release of this repository:
+the Mac zip, the
 Windows installer, the Linux AppImage, and what Tauri's updater reads (`latest.json`, signed with
 the updater key). Installed launchers update themselves from it. Only a tag runs the workflow.
 
-The workflow needs three secrets in this repository: `XIV_PUBLIC_TOKEN` (a fine-grained token with
-Contents: read and write on xiv-on-anything), and `TAURI_SIGNING_PRIVATE_KEY` /
+The workflow needs two secrets in this repository: `TAURI_SIGNING_PRIVATE_KEY` /
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (the updater key, from `cargo tauri signer generate`; put its
 public half in `plugins.updater.pubkey` in `tauri.conf.json`). Without the key no update can be
 published that installed launchers accept: keep a copy safe.
 
-Any other release on xiv-on-anything must be a pre-release, or launchers take it for an update.
+Any other release here must be a pre-release, or launchers take it for an update.

@@ -60,8 +60,8 @@ fn owned_dir() -> Option<PathBuf> {
     }
 }
 
-/// `XIV_SOURCE` first, then (in a development build) a checkout beside this one, then the
-/// launcher's own folder.
+/// `XIV_SOURCE` first, then (in a development build) the checkout the launcher was built from, then
+/// the launcher's own folder.
 pub fn source() -> Source {
     if let Some(dir) = std::env::var_os("XIV_SOURCE") {
         return Source { dir: PathBuf::from(dir), owned: false };
@@ -70,7 +70,7 @@ pub fn source() -> Source {
         return Source { dir: home.join("source"), owned: true };
     }
     if cfg!(debug_assertions) {
-        let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../xiv-recomp");
+        let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         if dev.join("runtime.json").is_file() {
             return Source { dir: dev, owned: false };
         }
