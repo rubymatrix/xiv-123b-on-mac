@@ -32,38 +32,57 @@ static unsigned char guest_mem[64];
 static uint64_t rng = 0x9E3779B97F4A7C15ull;
 static uint32_t rnd32(void)
 {
-    rng ^= rng << 13; rng ^= rng >> 7; rng ^= rng << 17;
-    return (uint32_t)(rng >> 16);
+	rng ^= rng << 13;
+	rng ^= rng >> 7;
+	rng ^= rng << 17;
+	return (uint32_t)(rng >> 16);
 }
-static const float FEDGE[] = { 0.0f, -0.0f, 1.0f, -1.0f, 0.5f, 1.5f, 2.5f, -2.5f, 3.75f, 1e-40f, -1e-40f,
-                               3.0e38f, -3.0e38f, INFINITY, -INFINITY, NAN, 2147483520.0f, 2147483648.0f,
-                               -2147483648.0f, -2147483904.0f, 123456.789f, -0.333333f, 65535.5f };
-static const double DEDGE[] = { 0.0, -0.0, 1.0, -1.0, 0.5, 1.5, 2.5, -2.5, 1e-310, 1e308, INFINITY, -INFINITY,
-                                NAN, 2147483647.0, 2147483647.5, 2147483648.0, -2147483648.0, -2147483648.5,
-                                -2147483649.0, 3.14159265358979, -1e-5 };
+static const float FEDGE[] = {
+	0.0f,	       -0.0f,	      1.0f,	      -1.0f,
+	0.5f,	       1.5f,	      2.5f,	      -2.5f,
+	3.75f,	       1e-40f,	      -1e-40f,	      3.0e38f,
+	-3.0e38f,      INFINITY,      -INFINITY,      NAN,
+	2147483520.0f, 2147483648.0f, -2147483648.0f, -2147483904.0f,
+	123456.789f,   -0.333333f,    65535.5f
+};
+static const double DEDGE[] = {
+	0.0,	       -0.0,	      1.0,	     -1.0,
+	0.5,	       1.5,	      2.5,	     -2.5,
+	1e-310,	       1e308,	      INFINITY,	     -INFINITY,
+	NAN,	       2147483647.0,  2147483647.5,  2147483648.0,
+	-2147483648.0, -2147483648.5, -2147483649.0, 3.14159265358979,
+	-1e-5
+};
 
 static X128 random_x(int kind)
 {
-    X128 v;
-    for (int k = 0; k < 4; k++) v.u32[k] = rnd32();
-    if (kind == 1)
-        for (int k = 0; k < 4; k++)
-            v.f[k] = (rnd32() & 1) ? FEDGE[rnd32() % (sizeof FEDGE / sizeof *FEDGE)] : (float)((int32_t)rnd32()) / 65536.0f;
-    else if (kind == 2)
-        for (int k = 0; k < 2; k++)
-            v.d[k] = (rnd32() & 1) ? DEDGE[rnd32() % (sizeof DEDGE / sizeof *DEDGE)] : (double)((int32_t)rnd32()) / 3.0;
-    return v;
+	X128 v;
+	for (int k = 0; k < 4; k++)
+		v.u32[k] = rnd32();
+	if (kind == 1)
+		for (int k = 0; k < 4; k++)
+			v.f[k] = (rnd32() & 1) ?
+					 FEDGE[rnd32() %
+					       (sizeof FEDGE / sizeof *FEDGE)] :
+					 (float)((int32_t)rnd32()) / 65536.0f;
+	else if (kind == 2)
+		for (int k = 0; k < 2; k++)
+			v.d[k] = (rnd32() & 1) ?
+					 DEDGE[rnd32() %
+					       (sizeof DEDGE / sizeof *DEDGE)] :
+					 (double)((int32_t)rnd32()) / 3.0;
+	return v;
 }
 
 enum { F_BITS, F_PS, F_PD, F_APPROX };
 
-typedef struct Case
-{
-    const char* name;
-    int input;  /* 0 bits, 1 floats, 2 doubles */
-    int compare;
+typedef struct Case {
+	const char *name;
+	int input; /* 0 bits, 1 floats, 2 doubles */
+	int compare;
 } Case;
 
+/* clang-format off */
 #define OPS(X)                                                                                     \
     X(addps, 1, F_PS) X(subps, 1, F_PS) X(mulps, 1, F_PS) X(divps, 1, F_PS) X(minps, 1, F_PS)      \
     X(maxps, 1, F_PS) X(addss, 1, F_PS) X(subss, 1, F_PS) X(mulss, 1, F_PS) X(divss, 1, F_PS)      \
@@ -99,6 +118,7 @@ typedef struct Case
     X(psllw_x, 0, F_BITS) X(pslld_5, 0, F_BITS) X(psllq_33, 0, F_BITS) X(psrlw_3, 0, F_BITS)       \
     X(psrld_x, 0, F_BITS) X(psrlq_7, 0, F_BITS) X(psraw_x, 0, F_BITS) X(psrad_9, 0, F_BITS)        \
     X(pslldq_3, 0, F_BITS) X(psrldq_5, 0, F_BITS)
+/* clang-format on */
 
 #define CASE(n, in, cmp) { #n, in, cmp },
 static const Case CASES[] = { OPS(CASE) };
@@ -107,16 +127,22 @@ static const Case CASES[] = { OPS(CASE) };
 
 #if defined(__x86_64__)
 /* --- golden: the real instructions ---------------------------------------------------------- */
-static void run_x86(int op, X128 a, X128 b, X128* out, uint32_t mxcsr)
+static void run_x86(int op, X128 a, X128 b, X128 *out, uint32_t mxcsr)
 {
-    __m128 fa, fb; __m128d da, db; __m128i ia, ib;
-    memcpy(&fa, &a, 16); memcpy(&fb, &b, 16);
-    memcpy(&da, &a, 16); memcpy(&db, &b, 16);
-    memcpy(&ia, &a, 16); memcpy(&ib, &b, 16);
-    __m128i r = ia;
-    unsigned saved = _mm_getcsr();
-    _mm_setcsr(mxcsr);
-    const char* n = CASES[op].name;
+	__m128 fa, fb;
+	__m128d da, db;
+	__m128i ia, ib;
+	memcpy(&fa, &a, 16);
+	memcpy(&fb, &b, 16);
+	memcpy(&da, &a, 16);
+	memcpy(&db, &b, 16);
+	memcpy(&ia, &a, 16);
+	memcpy(&ib, &b, 16);
+	__m128i r = ia;
+	unsigned saved = _mm_getcsr();
+	_mm_setcsr(mxcsr);
+	const char *n = CASES[op].name;
+	/* clang-format off */
 #define F(name, expr) else if (!strcmp(n, name)) { __m128 t_ = (expr); memcpy(&r, &t_, 16); }
 #define D(name, expr) else if (!strcmp(n, name)) { __m128d t_ = (expr); memcpy(&r, &t_, 16); }
 #define I(name, expr) else if (!strcmp(n, name)) { r = (expr); }
@@ -173,18 +199,22 @@ static void run_x86(int op, X128 a, X128 b, X128* out, uint32_t mxcsr)
     I("psraw_x", _mm_sra_epi16(ia, _mm_cvtsi32_si128(b.u8[0] & 31))) I("psrad_9", _mm_srai_epi32(ia, 9))
     I("pslldq_3", _mm_slli_si128(ia, 3)) I("psrldq_5", _mm_srli_si128(ia, 5))
     else { fprintf(stderr, "no golden for %s\n", n); exit(2); }
-    _mm_setcsr(saved);
-    memcpy(out, &r, 16);
+	/* clang-format on */
+	_mm_setcsr(saved);
+	memcpy(out, &r, 16);
 }
 #else
 /* --- under test: runtime/sse.h --------------------------------------------------------------- */
-typedef struct { uint32_t mxcsr; } MiniGuest;
+typedef struct {
+	uint32_t mxcsr;
+} MiniGuest;
 
-static void run_sse(int op, X128 a, X128 b, X128* out, uint32_t mxcsr)
+static void run_sse(int op, X128 a, X128 b, X128 *out, uint32_t mxcsr)
 {
-    MiniGuest gg = { mxcsr }, *g = &gg;
-    X128 d = a, s = b, r;
-    const char* n = CASES[op].name;
+	MiniGuest gg = { mxcsr }, *g = &gg;
+	X128 d = a, s = b, r;
+	const char *n = CASES[op].name;
+	/* clang-format off */
 #define H(name, call) else if (!strcmp(n, name)) { call; r = d; }
 #define V(name, expr) else if (!strcmp(n, name)) { r = x_from32((uint32_t)(expr)); }
     if (0) {}
@@ -239,85 +269,118 @@ static void run_sse(int op, X128 a, X128 b, X128* out, uint32_t mxcsr)
     H("psraw_x", x_psraw(&d, s.u8[0] & 31)) H("psrad_9", x_psrad(&d, 9)) H("pslldq_3", x_pslldq(&d, 3))
     H("psrldq_5", x_psrldq(&d, 5))
     else { fprintf(stderr, "no helper for %s\n", n); exit(2); }
-    *out = r;
+	/* clang-format on */
+	*out = r;
 }
 
 static int same_f(float a, float b, int approx)
 {
-    if (a != a || b != b) return (a != a) && (b != b);
-    if (approx && isfinite(a) && a != 0.0f) return fabsf(a - b) <= fabsf(a) * 3.67e-4f;
-    uint32_t x, y; memcpy(&x, &a, 4); memcpy(&y, &b, 4); return x == y;
+	if (a != a || b != b)
+		return (a != a) && (b != b);
+	if (approx && isfinite(a) && a != 0.0f)
+		return fabsf(a - b) <= fabsf(a) * 3.67e-4f;
+	uint32_t x, y;
+	memcpy(&x, &a, 4);
+	memcpy(&y, &b, 4);
+	return x == y;
 }
 static int same_d(double a, double b)
 {
-    if (a != a || b != b) return (a != a) && (b != b);
-    uint64_t x, y; memcpy(&x, &a, 8); memcpy(&y, &b, 8); return x == y;
+	if (a != a || b != b)
+		return (a != a) && (b != b);
+	uint64_t x, y;
+	memcpy(&x, &a, 8);
+	memcpy(&y, &b, 8);
+	return x == y;
 }
-static int same(const Case* c, const X128* want, const X128* got)
+static int same(const Case *c, const X128 *want, const X128 *got)
 {
-    switch (c->compare)
-    {
-    case F_PS: case F_APPROX:
-        for (int k = 0; k < 4; k++) if (!same_f(want->f[k], got->f[k], c->compare == F_APPROX)) return 0;
-        return 1;
-    case F_PD:
-        for (int k = 0; k < 2; k++) if (!same_d(want->d[k], got->d[k])) return 0;
-        return 1;
-    default:
-        return !memcmp(want, got, 16);
-    }
+	switch (c->compare) {
+	case F_PS:
+	case F_APPROX:
+		for (int k = 0; k < 4; k++)
+			if (!same_f(want->f[k], got->f[k],
+				    c->compare == F_APPROX))
+				return 0;
+		return 1;
+	case F_PD:
+		for (int k = 0; k < 2; k++)
+			if (!same_d(want->d[k], got->d[k]))
+				return 0;
+		return 1;
+	default:
+		return !memcmp(want, got, 16);
+	}
 }
 #endif
 
-int main(int argc, char** argv)
+int main(int argc, char **argv)
 {
-    if (argc < 2) { fprintf(stderr, "usage: %s <golden.bin>\n", argv[0]); return 2; }
-    static const uint32_t MXCSR[] = { 0x1F80, 0x3F80, 0x5F80, 0x7F80 }; /* RC = nearest, down, up, zero */
+	if (argc < 2) {
+		fprintf(stderr, "usage: %s <golden.bin>\n", argv[0]);
+		return 2;
+	}
+	static const uint32_t MXCSR[] = {
+		0x1F80, 0x3F80, 0x5F80, 0x7F80
+	}; /* RC = nearest, down, up, zero */
 #if defined(__x86_64__)
-    FILE* f = fopen(argv[1], "wb");
+	FILE *f = fopen(argv[1], "wb");
 #else
-    FILE* f = fopen(argv[1], "rb");
-    int failures = 0, reported = 0;
+	FILE *f = fopen(argv[1], "rb");
+	int failures = 0, reported = 0;
 #endif
-    if (!f) { perror(argv[1]); return 2; }
-    for (int op = 0; op < NCASES; op++)
-    {
-        int bad = 0;
-        for (int i = 0; i < ITERS; i++)
-        {
-            X128 a = random_x(CASES[op].input), b = random_x(CASES[op].input);
-            uint32_t mx = MXCSR[i & 3];
-            X128 r;
+	if (!f) {
+		perror(argv[1]);
+		return 2;
+	}
+	for (int op = 0; op < NCASES; op++) {
+		int bad = 0;
+		for (int i = 0; i < ITERS; i++) {
+			X128 a = random_x(CASES[op].input),
+			     b = random_x(CASES[op].input);
+			uint32_t mx = MXCSR[i & 3];
+			X128 r;
 #if defined(__x86_64__)
-            run_x86(op, a, b, &r, mx);
-            fwrite(&r, 16, 1, f);
+			run_x86(op, a, b, &r, mx);
+			fwrite(&r, 16, 1, f);
 #else
-            X128 want;
-            if (fread(&want, 16, 1, f) != 1) { fprintf(stderr, "golden file too short\n"); return 2; }
-            sse_mxcsr_apply(mx);
-            run_sse(op, a, b, &r, mx);
-            sse_mxcsr_apply(0x1F80);
-            if (!same(&CASES[op], &want, &r))
-            {
-                if (bad++ < 2 && reported++ < 40)
-                    printf("FAIL %-10s mxcsr=%04x a=%08x %08x %08x %08x b=%08x %08x %08x %08x\n"
-                           "     want %08x %08x %08x %08x  got %08x %08x %08x %08x\n",
-                           CASES[op].name, mx, a.u32[0], a.u32[1], a.u32[2], a.u32[3], b.u32[0], b.u32[1],
-                           b.u32[2], b.u32[3], want.u32[0], want.u32[1], want.u32[2], want.u32[3], r.u32[0],
-                           r.u32[1], r.u32[2], r.u32[3]);
-            }
+			X128 want;
+			if (fread(&want, 16, 1, f) != 1) {
+				fprintf(stderr, "golden file too short\n");
+				return 2;
+			}
+			sse_mxcsr_apply(mx);
+			run_sse(op, a, b, &r, mx);
+			sse_mxcsr_apply(0x1F80);
+			if (!same(&CASES[op], &want, &r)) {
+				if (bad++ < 2 && reported++ < 40)
+					printf("FAIL %-10s mxcsr=%04x a=%08x %08x %08x %08x b=%08x %08x %08x %08x\n"
+					       "     want %08x %08x %08x %08x  got %08x %08x %08x %08x\n",
+					       CASES[op].name, mx, a.u32[0],
+					       a.u32[1], a.u32[2], a.u32[3],
+					       b.u32[0], b.u32[1], b.u32[2],
+					       b.u32[3], want.u32[0],
+					       want.u32[1], want.u32[2],
+					       want.u32[3], r.u32[0], r.u32[1],
+					       r.u32[2], r.u32[3]);
+			}
 #endif
-        }
+		}
 #if !defined(__x86_64__)
-        if (bad) { failures++; printf("  %-10s %d/%d mismatches\n", CASES[op].name, bad, ITERS); }
+		if (bad) {
+			failures++;
+			printf("  %-10s %d/%d mismatches\n", CASES[op].name,
+			       bad, ITERS);
+		}
 #endif
-    }
-    fclose(f);
+	}
+	fclose(f);
 #if defined(__x86_64__)
-    printf("golden: %d ops x %d inputs\n", NCASES, ITERS);
-    return 0;
+	printf("golden: %d ops x %d inputs\n", NCASES, ITERS);
+	return 0;
 #else
-    printf("%d of %d ops match SSE hardware on all %d inputs\n", NCASES - failures, NCASES, ITERS);
-    return failures ? 1 : 0;
+	printf("%d of %d ops match SSE hardware on all %d inputs\n",
+	       NCASES - failures, NCASES, ITERS);
+	return failures ? 1 : 0;
 #endif
 }

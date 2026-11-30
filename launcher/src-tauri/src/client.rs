@@ -33,7 +33,8 @@ pub const BRANCH: &str = "main";
 /// branch's raw file can be served from a cache for minutes after a push.
 const MAIN_SHA_URL: &str = "https://api.github.com/repos/on-anything/xiv-on-anything/commits/main";
 /// runtime.json at a commit ({} is the SHA), or at the branch when the API cannot be reached
-const MANIFEST_AT: &str = "https://raw.githubusercontent.com/on-anything/xiv-on-anything/{}/runtime.json";
+const MANIFEST_AT: &str =
+    "https://raw.githubusercontent.com/on-anything/xiv-on-anything/{}/runtime.json";
 
 /// Where the sources are, and whether the launcher owns them (fetches into them).
 pub struct Source {
@@ -53,9 +54,15 @@ fn owned_dir() -> Option<PathBuf> {
     if cfg!(target_os = "macos") {
         Some(home()?.join("Library/Application Support/FFXIV1_0/source"))
     } else if cfg!(windows) {
-        Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("FFXIV1_0").join("source"))
+        Some(
+            PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
+                .join("FFXIV1_0")
+                .join("source"),
+        )
     } else {
-        let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).or_else(|| Some(home()?.join(".local/share")))?;
+        let data = std::env::var_os("XDG_DATA_HOME")
+            .map(PathBuf::from)
+            .or_else(|| Some(home()?.join(".local/share")))?;
         Some(data.join("FFXIV1_0").join("source"))
     }
 }
@@ -64,22 +71,38 @@ fn owned_dir() -> Option<PathBuf> {
 /// the launcher's own folder.
 pub fn source() -> Source {
     if let Some(dir) = std::env::var_os("XIV_SOURCE") {
-        return Source { dir: PathBuf::from(dir), owned: false };
+        return Source {
+            dir: PathBuf::from(dir),
+            owned: false,
+        };
     }
     if let Some(home) = crate::testenv::home() {
-        return Source { dir: home.join("source"), owned: true };
+        return Source {
+            dir: home.join("source"),
+            owned: true,
+        };
     }
     if cfg!(debug_assertions) {
         let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         if dev.join("runtime.json").is_file() {
-            return Source { dir: dev, owned: false };
+            return Source {
+                dir: dev,
+                owned: false,
+            };
         }
     }
-    Source { dir: owned_dir().unwrap_or_else(|| PathBuf::from("xiv-on-anything")), owned: true }
+    Source {
+        dir: owned_dir().unwrap_or_else(|| PathBuf::from("xiv-on-anything")),
+        owned: true,
+    }
 }
 
 pub fn xivboot(src: &Source) -> PathBuf {
-    src.dir.join("build").join(if cfg!(windows) { "xivboot.exe" } else { "xivboot" })
+    src.dir.join("build").join(if cfg!(windows) {
+        "xivboot.exe"
+    } else {
+        "xivboot"
+    })
 }
 
 fn stamp_path(src: &Source) -> PathBuf {
@@ -97,7 +120,10 @@ pub fn parse_manifest(text: &str) -> Option<Manifest> {
     let v: serde_json::Value = serde_json::from_str(text).ok()?;
     Some(Manifest {
         version: v.get("version")?.as_str()?.to_string(),
-        min_launcher: v.get("min_launcher").and_then(|m| m.as_str()).map(str::to_string),
+        min_launcher: v
+            .get("min_launcher")
+            .and_then(|m| m.as_str())
+            .map(str::to_string),
     })
 }
 
@@ -112,7 +138,13 @@ pub fn numbers(v: &str) -> Option<Vec<u64>> {
 }
 
 async fn get_text(client: &reqwest::Client, url: &str, accept: &str) -> Option<String> {
-    let r = client.get(url).header("Accept", accept).timeout(Duration::from_secs(5)).send().await.ok()?;
+    let r = client
+        .get(url)
+        .header("Accept", accept)
+        .timeout(Duration::from_secs(5))
+        .send()
+        .await
+        .ok()?;
     if !r.status().is_success() {
         return None;
     }
@@ -159,15 +191,24 @@ pub fn buildable() -> bool {
 /// sources' own when GitHub cannot be reached), the checkout's for a developer's.
 pub fn status(src: &Source, main: Option<Manifest>) -> Status {
     let local = || read_manifest(&src.dir.join("runtime.json"));
-    let wanted = if src.owned { main.or_else(local) } else { local() };
+    let wanted = if src.owned {
+        main.or_else(local)
+    } else {
+        local()
+    };
     let built = read_manifest(&stamp_path(src)).map(|m| m.version);
     let boot = xivboot(src);
     let has_xivboot = boot.is_file();
-    let launcher_too_old = wanted.as_ref().and_then(|m| m.min_launcher.as_deref()).is_some_and(|min| {
-        let ours = numbers(env!("CARGO_PKG_VERSION"));
-        numbers(min).is_some_and(|min| ours.is_some_and(|ours| ours < min))
+    let launcher_too_old = wanted
+        .as_ref()
+        .and_then(|m| m.min_launcher.as_deref())
+        .is_some_and(|min| {
+            let ours = numbers(env!("CARGO_PKG_VERSION"));
+            numbers(min).is_some_and(|min| ours.is_some_and(|ours| ours < min))
+        });
+    let current = wanted.as_ref().map_or(built.is_some(), |m| {
+        built.as_deref() == Some(m.version.as_str())
     });
-    let current = wanted.as_ref().map_or(built.is_some(), |m| built.as_deref() == Some(m.version.as_str()));
     Status {
         source: src.dir.display().to_string(),
         xivboot: boot.display().to_string(),
@@ -197,7 +238,11 @@ pub(crate) fn run_streamed(cmd: Command, on_line: &mut dyn FnMut(&str)) -> Resul
 }
 
 /// run_streamed, killing the program when `cancel` is set.
-pub(crate) fn run_cancellable(mut cmd: Command, cancel: Option<&'static AtomicBool>, on_line: &mut dyn FnMut(&str)) -> Result<(), String> {
+pub(crate) fn run_cancellable(
+    mut cmd: Command,
+    cancel: Option<&'static AtomicBool>,
+    on_line: &mut dyn FnMut(&str),
+) -> Result<(), String> {
     let what = format!("{:?}", cmd.get_program());
     // its own process group, so Cancel stops what it started too (compilers hold its output open)
     #[cfg(unix)]
@@ -221,7 +266,10 @@ pub(crate) fn run_cancellable(mut cmd: Command, cancel: Option<&'static AtomicBo
                 if cancel.load(Ordering::SeqCst) {
                     let mut child = child.lock().unwrap();
                     #[cfg(unix)]
-                    let _ = Command::new("kill").arg("-KILL").arg(format!("-{}", child.id())).status();
+                    let _ = Command::new("kill")
+                        .arg("-KILL")
+                        .arg(format!("-{}", child.id()))
+                        .status();
                     let _ = child.kill();
                     return;
                 }
@@ -265,16 +313,30 @@ pub(crate) fn run_cancellable(mut cmd: Command, cancel: Option<&'static AtomicBo
     if status.success() {
         return Ok(());
     }
-    let tail = if err_tail.is_empty() { out_tail } else { err_tail };
+    let tail = if err_tail.is_empty() {
+        out_tail
+    } else {
+        err_tail
+    };
     Err(format!("{what} failed ({status}):\n{}", tail.join("\n")))
 }
 
 /// The sources at main's newest commit (owned) or as they are (a developer's).
-pub(crate) fn fetch_sources(src: &Source, report: &mut dyn FnMut(Progress), step: u32, steps: u32) -> Result<(), String> {
+pub(crate) fn fetch_sources(
+    src: &Source,
+    report: &mut dyn FnMut(Progress),
+    step: u32,
+    steps: u32,
+) -> Result<(), String> {
     if !src.owned {
         return Ok(());
     }
-    report(Progress { step, steps, label: "Getting the client's sources".into(), ..Default::default() });
+    report(Progress {
+        step,
+        steps,
+        label: "Getting the client's sources".into(),
+        ..Default::default()
+    });
     let git = |args: &[&str]| {
         let mut c = Command::new("git");
         c.args(args);
@@ -292,7 +354,8 @@ pub(crate) fn fetch_sources(src: &Source, report: &mut dyn FnMut(Progress), step
         if let Some(parent) = src.dir.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        let repo = crate::testenv::setting("XIV_LAUNCHER_CLIENT_REPO").unwrap_or_else(|| REPO.to_string());
+        let repo =
+            crate::testenv::setting("XIV_LAUNCHER_CLIENT_REPO").unwrap_or_else(|| REPO.to_string());
         let mut clone = git(&["clone", "--depth", "1", "--branch", BRANCH, &repo]);
         clone.arg(&src.dir);
         run_streamed(clone, &mut |_| {})
@@ -323,9 +386,15 @@ pub fn build(src: &Source, a: &BuildArgs, report: &mut dyn FnMut(Progress)) -> R
         return Err("ffxivgame.exe is not in the game folder: update the game first.".into());
     }
     fetch_sources(src, report, 1, STEPS)?;
-    let wanted = read_manifest(&src.dir.join("runtime.json")).ok_or("the client's sources have no runtime.json")?;
+    let wanted = read_manifest(&src.dir.join("runtime.json"))
+        .ok_or("the client's sources have no runtime.json")?;
 
-    report(Progress { step: 2, steps: STEPS, label: "Preparing the install's programs".into(), ..Default::default() });
+    report(Progress {
+        step: 2,
+        steps: STEPS,
+        label: "Preparing the install's programs".into(),
+        ..Default::default()
+    });
     std::fs::create_dir_all(a.app_dir).map_err(|e| e.to_string())?;
     let mut install = Command::new("/usr/bin/python3");
     install
@@ -339,11 +408,22 @@ pub fn build(src: &Source, a: &BuildArgs, report: &mut dyn FnMut(Progress)) -> R
         .arg(a.app_dir)
         .current_dir(&src.dir);
     run_streamed(install, &mut |line| {
-        report(Progress { step: 2, steps: STEPS, label: "Preparing the install's programs".into(), detail: line.into(), ..Default::default() });
+        report(Progress {
+            step: 2,
+            steps: STEPS,
+            label: "Preparing the install's programs".into(),
+            detail: line.into(),
+            ..Default::default()
+        });
     })?;
 
     let label = "Translating and compiling the game (a while: once per client update)";
-    report(Progress { step: 3, steps: STEPS, label: label.into(), ..Default::default() });
+    report(Progress {
+        step: 3,
+        steps: STEPS,
+        label: label.into(),
+        ..Default::default()
+    });
     let mut boot = Command::new(src.dir.join(".venv/bin/python"));
     boot.arg("tools/build_posix.py")
         .arg("xivboot")
@@ -355,7 +435,12 @@ pub fn build(src: &Source, a: &BuildArgs, report: &mut dyn FnMut(Progress)) -> R
         .current_dir(&src.dir);
     run_streamed(boot, &mut |line| {
         // XIV_PROGRESS: "@progress <phase> <done> <total>"
-        let mut p = Progress { step: 3, steps: STEPS, label: label.into(), ..Default::default() };
+        let mut p = Progress {
+            step: 3,
+            steps: STEPS,
+            label: label.into(),
+            ..Default::default()
+        };
         let parts: Vec<&str> = line.trim().split_whitespace().collect();
         if let ["@progress", phase, done, total] = parts[..] {
             if let (Ok(done), Ok(total)) = (done.parse::<f32>(), total.parse::<f32>()) {
@@ -371,7 +456,12 @@ pub fn build(src: &Source, a: &BuildArgs, report: &mut dyn FnMut(Progress)) -> R
 
     // build_posix.py writes the stamp itself once it does; until then the launcher writes the
     // version it just built from
-    report(Progress { step: 4, steps: STEPS, label: "Finishing".into(), ..Default::default() });
+    report(Progress {
+        step: 4,
+        steps: STEPS,
+        label: "Finishing".into(),
+        ..Default::default()
+    });
     if read_manifest(&stamp_path(src)).map(|m| m.version) != Some(wanted.version.clone()) {
         std::fs::copy(src.dir.join("runtime.json"), stamp_path(src)).map_err(|e| e.to_string())?;
     }
@@ -384,8 +474,17 @@ mod tests {
 
     #[test]
     fn manifest_reads_version_and_min_launcher() {
-        let m = parse_manifest(r#"{"format":"xiv-runtime/1","version":"0.3.1","min_launcher":"0.1.1"}"#).unwrap();
-        assert_eq!(m, Manifest { version: "0.3.1".into(), min_launcher: Some("0.1.1".into()) });
+        let m = parse_manifest(
+            r#"{"format":"xiv-runtime/1","version":"0.3.1","min_launcher":"0.1.1"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            m,
+            Manifest {
+                version: "0.3.1".into(),
+                min_launcher: Some("0.1.1".into())
+            }
+        );
         assert!(parse_manifest("{}").is_none());
     }
 
@@ -400,8 +499,16 @@ mod tests {
     fn stamp_against_main() {
         let dir = std::env::temp_dir().join(format!("xiv-client-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("build")).unwrap();
-        let src = Source { dir: dir.clone(), owned: true };
-        let main = |v: &str, min: &str| Some(Manifest { version: v.into(), min_launcher: Some(min.into()) });
+        let src = Source {
+            dir: dir.clone(),
+            owned: true,
+        };
+        let main = |v: &str, min: &str| {
+            Some(Manifest {
+                version: v.into(),
+                min_launcher: Some(min.into()),
+            })
+        };
 
         // nothing built
         assert!(!status(&src, main("0.1.0", "0.0.1")).ready);
@@ -435,7 +542,8 @@ mod tests {
         let mut sh = Command::new("/bin/sh");
         sh.args(["-c", "echo started; sleep 30"]);
         let start = std::time::Instant::now();
-        let e = run_cancellable(sh, Some(&STOP), &mut |_| STOP.store(true, Ordering::SeqCst)).unwrap_err();
+        let e = run_cancellable(sh, Some(&STOP), &mut |_| STOP.store(true, Ordering::SeqCst))
+            .unwrap_err();
         assert_eq!(e, "Cancelled.");
         assert!(start.elapsed() < Duration::from_secs(10));
     }

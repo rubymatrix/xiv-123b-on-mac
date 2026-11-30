@@ -103,16 +103,26 @@ fn md5_file(path: &Path, size: u64, report: &mut dyn FnMut(f32)) -> Result<Strin
 
 /// Checks `path` against the references of its kind in `table`: a size no reference has means the
 /// wrong file (or one cut short), a matching size with another MD5 a damaged one.
-pub fn verify_against(table: &[Known], path: &Path, report: &mut dyn FnMut(f32)) -> Result<Verdict, String> {
+pub fn verify_against(
+    table: &[Known],
+    path: &Path,
+    report: &mut dyn FnMut(f32),
+) -> Result<Verdict, String> {
     let kind = Kind::of(path).ok_or(WRONG)?;
     let refs: Vec<&Known> = table.iter().filter(|k| k.kind == kind).collect();
     if refs.is_empty() {
         return Ok(Verdict::Unchecked);
     }
-    let size = std::fs::metadata(path).map_err(|e| format!("Can't read your disc image: {e}"))?.len();
+    let size = std::fs::metadata(path)
+        .map_err(|e| format!("Can't read your disc image: {e}"))?
+        .len();
     let same_size: Vec<&&Known> = refs.iter().filter(|k| k.size == size).collect();
     if same_size.is_empty() {
-        return Err(if refs.iter().any(|k| size < k.size && size > k.size / 2) { DAMAGED.into() } else { WRONG.into() });
+        return Err(if refs.iter().any(|k| size < k.size && size > k.size / 2) {
+            DAMAGED.into()
+        } else {
+            WRONG.into()
+        });
     }
     let md5 = md5_file(path, size, report)?;
     same_size
@@ -141,7 +151,13 @@ fn references() -> Result<Vec<Known>, String> {
     let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
     Ok(entries
         .into_iter()
-        .map(|e| Known { title: leak(e.title), kind: e.kind, size: e.size, md5: leak(e.md5), source: leak(e.source) })
+        .map(|e| Known {
+            title: leak(e.title),
+            kind: e.kind,
+            size: e.size,
+            md5: leak(e.md5),
+            source: leak(e.source),
+        })
         .collect())
 }
 
@@ -155,11 +171,16 @@ pub fn verify(path: &Path, report: &mut dyn FnMut(f32)) -> Result<Verdict, Strin
 /// are skipped, and names never leave `dest`.
 fn unpack_7z(archive: &Path, dest: &Path, report: &mut dyn FnMut(f32)) -> Result<(), String> {
     std::fs::create_dir_all(dest).map_err(|e| e.to_string())?;
-    let total = std::fs::metadata(archive).map(|m| m.len()).unwrap_or(0).max(1);
+    let total = std::fs::metadata(archive)
+        .map(|m| m.len())
+        .unwrap_or(0)
+        .max(1);
     let mut written = 0u64;
     sevenz_rust2::decompress_file_with_extract_fn(archive, dest, |entry, reader, _| {
         let name = Path::new(entry.name()).file_name().map(|n| n.to_owned());
-        let Some(name) = name.filter(|n| Kind::of(Path::new(n)).is_some_and(|k| k != Kind::SevenZip)) else {
+        let Some(name) =
+            name.filter(|n| Kind::of(Path::new(n)).is_some_and(|k| k != Kind::SevenZip))
+        else {
             std::io::copy(reader, &mut std::io::sink())?;
             return Ok(true);
         };
@@ -194,7 +215,10 @@ fn unpack_7z(archive: &Path, dest: &Path, report: &mut dyn FnMut(f32)) -> Result
 
 /// The disc image in a folder: a .cue's .bin, else an .iso, else a .bin.
 fn find_image(dir: &Path) -> Option<PathBuf> {
-    let files: Vec<PathBuf> = std::fs::read_dir(dir).ok()?.filter_map(|e| Some(e.ok()?.path())).collect();
+    let files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|e| Some(e.ok()?.path()))
+        .collect();
     let ext = |p: &PathBuf, e: &str| p.extension().is_some_and(|x| x.eq_ignore_ascii_case(e));
     files
         .iter()
@@ -219,7 +243,10 @@ impl Sectors {
         let mut file = File::open(path).map_err(|e| format!("Can't read your disc image: {e}"))?;
         // a raw sector starts with the sync pattern 00 FF*10 00; byte 15 is the mode
         let mut head = [0u8; 16];
-        let raw = file.read_exact(&mut head).is_ok() && head[0] == 0 && head[1..11].iter().all(|&b| b == 0xFF) && head[11] == 0;
+        let raw = file.read_exact(&mut head).is_ok()
+            && head[0] == 0
+            && head[1..11].iter().all(|&b| b == 0xFF)
+            && head[11] == 0;
         let (size, offset) = match (raw, head[15]) {
             (false, _) => (2048, 0),
             (true, 2) => (2352, 24),
@@ -235,7 +262,9 @@ impl Sectors {
             return self.file.read_exact(out).map_err(err);
         }
         for (i, chunk) in out.chunks_mut(2048).enumerate() {
-            self.file.seek(SeekFrom::Start((lba + i as u64) * self.size + self.offset)).map_err(err)?;
+            self.file
+                .seek(SeekFrom::Start((lba + i as u64) * self.size + self.offset))
+                .map_err(err)?;
             self.file.read_exact(chunk).map_err(err)?;
         }
         Ok(())
@@ -261,7 +290,10 @@ fn record(b: &[u8], joliet: bool) -> Option<Record> {
         return None; // . and ..
     }
     let mut name = if joliet {
-        let units: Vec<u16> = raw.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+        let units: Vec<u16> = raw
+            .chunks_exact(2)
+            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .collect();
         String::from_utf16_lossy(&units)
     } else {
         String::from_utf8_lossy(raw).to_ascii_lowercase()
@@ -273,7 +305,13 @@ fn record(b: &[u8], joliet: bool) -> Option<Record> {
     if name.is_empty() || name.contains(['/', '\\']) || name == ".." {
         return None;
     }
-    Some(Record { name, lba: le32(&b[2..]), len: le32(&b[10..]), dir: b[25] & 2 != 0, more: b[25] & 0x80 != 0 })
+    Some(Record {
+        name,
+        lba: le32(&b[2..]),
+        len: le32(&b[10..]),
+        dir: b[25] & 2 != 0,
+        more: b[25] & 0x80 != 0,
+    })
 }
 
 fn read_dir(s: &mut Sectors, lba: u64, len: u64, joliet: bool) -> Result<Vec<Record>, String> {
@@ -306,13 +344,18 @@ pub fn extract(image: &Path, dest: &Path, report: &mut dyn FnMut(f32)) -> Result
         if &vd[1..6] != b"CD001" || vd[0] == 255 {
             break;
         }
-        let joliet = vd[0] == 2 && vd[88] == b'%' && vd[89] == b'/' && matches!(vd[90], b'@' | b'C' | b'E');
+        let joliet =
+            vd[0] == 2 && vd[88] == b'%' && vd[89] == b'/' && matches!(vd[90], b'@' | b'C' | b'E');
         if vd[0] == 1 && root.is_none() || joliet {
             root = Some((le32(&vd[156 + 2..]), le32(&vd[156 + 10..]), joliet));
         }
     }
-    let (lba, len, joliet) = root.ok_or("Your disc image has no file system this launcher can read.")?;
-    let total = std::fs::metadata(image).map(|m| m.len()).unwrap_or(1).max(1);
+    let (lba, len, joliet) =
+        root.ok_or("Your disc image has no file system this launcher can read.")?;
+    let total = std::fs::metadata(image)
+        .map(|m| m.len())
+        .unwrap_or(1)
+        .max(1);
     let mut done = 0u64;
     let mut stack = vec![(lba, len, dest.to_path_buf(), 0)];
     let mut buf = vec![0u8; 1 << 20];
@@ -377,7 +420,10 @@ pub fn default_install_dir() -> Option<PathBuf> {
     if let Some(home) = crate::testenv::home() {
         return Some(home.join("game"));
     }
-    Some(PathBuf::from(std::env::var_os("HOME")?).join("Library/Application Support/FFXIV1_0/FINAL FANTASY XIV"))
+    Some(
+        PathBuf::from(std::env::var_os("HOME")?)
+            .join("Library/Application Support/FFXIV1_0/FINAL FANTASY XIV"),
+    )
 }
 
 fn is_disc(dir: &Path) -> bool {
@@ -392,15 +438,27 @@ pub fn install(a: &InstallArgs, report: &mut dyn FnMut(Progress)) -> Result<(), 
 
 fn install_in(a: &InstallArgs, report: &mut dyn FnMut(Progress)) -> Result<(), String> {
     const STEPS: u32 = 5;
-    let step = |n: u32, label: &str| Progress { step: n, steps: STEPS, label: label.into(), ..Default::default() };
+    let step = |n: u32, label: &str| Progress {
+        step: n,
+        steps: STEPS,
+        label: label.into(),
+        ..Default::default()
+    };
     if !client::buildable() {
         // TODO(linux, steam deck, windows): xiv_install.py is macOS-only for now
-        return Err("Installing from your disc image works on Apple silicon Macs only, for now.".into());
+        return Err(
+            "Installing from your disc image works on Apple silicon Macs only, for now.".into(),
+        );
     }
 
     let label = "Checking your disc image";
     report(step(1, label));
-    let verdict = verify(a.image, &mut |f| report(Progress { fraction: Some(f), ..step(1, label) }))?;
+    let verdict = verify(a.image, &mut |f| {
+        report(Progress {
+            fraction: Some(f),
+            ..step(1, label)
+        })
+    })?;
 
     let _ = std::fs::remove_dir_all(a.work_dir);
     let mut image = a.image.to_path_buf();
@@ -408,18 +466,35 @@ fn install_in(a: &InstallArgs, report: &mut dyn FnMut(Progress)) -> Result<(), S
         let label = "Unpacking your disc image";
         report(step(2, label));
         let unpacked = a.work_dir.join("image");
-        unpack_7z(&image, &unpacked, &mut |f| report(Progress { fraction: Some(f), ..step(2, label) }))?;
+        unpack_7z(&image, &unpacked, &mut |f| {
+            report(Progress {
+                fraction: Some(f),
+                ..step(2, label)
+            })
+        })?;
         image = find_image(&unpacked).ok_or("Your disc image's archive holds no .iso or .bin.")?;
     }
-    if image.extension().is_some_and(|e| e.eq_ignore_ascii_case("cue")) {
+    if image
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("cue"))
+    {
         let bin = image.with_extension("bin");
-        image = if bin.is_file() { bin } else { find_bin(&image).ok_or("The .bin your .cue names isn't beside it.")? };
+        image = if bin.is_file() {
+            bin
+        } else {
+            find_bin(&image).ok_or("The .bin your .cue names isn't beside it.")?
+        };
     }
 
     let label = "Reading the disc";
     report(step(3, label));
     let disc = a.work_dir.join("disc");
-    extract(&image, &disc, &mut |f| report(Progress { fraction: Some(f), ..step(3, label) }))?;
+    extract(&image, &disc, &mut |f| {
+        report(Progress {
+            fraction: Some(f),
+            ..step(3, label)
+        })
+    })?;
     if !is_disc(&disc) {
         return Err(match verdict {
             Verdict::Good(_) => "Your disc image read, but its setup files are missing.".into(),
@@ -451,14 +526,19 @@ fn install_in(a: &InstallArgs, report: &mut dyn FnMut(Progress)) -> Result<(), S
         .current_dir(&src.dir);
     client::run_cancellable(cmd, Some(&CANCEL), &mut |line| {
         // xiv_unpack's bar: "\r  [####   ]  12.3%  ..." arrives as one line at the end; others are steps
-        report(Progress { detail: line.trim().chars().take(120).collect(), ..step(5, label) });
+        report(Progress {
+            detail: line.trim().chars().take(120).collect(),
+            ..step(5, label)
+        });
     })
 }
 
 /// The FILE a .cue names.
 fn find_bin(cue: &Path) -> Option<PathBuf> {
     let text = std::fs::read_to_string(cue).ok()?;
-    let line = text.lines().find(|l| l.trim_start().to_ascii_uppercase().starts_with("FILE"))?;
+    let line = text
+        .lines()
+        .find(|l| l.trim_start().to_ascii_uppercase().starts_with("FILE"))?;
     let name = line.split('"').nth(1)?;
     let name = Path::new(name).file_name()?;
     let p = cue.parent()?.join(name);
@@ -483,27 +563,51 @@ mod tests {
         std::fs::write(&good, b"a good disc").unwrap();
         // md5("a good disc")
         let md5 = hex::encode(Md5::digest(b"a good disc"));
-        let table = [Known { title: "Test disc", kind: Kind::SevenZip, size: 11, md5: Box::leak(md5.into_boxed_str()), source: "test" }];
-        assert_eq!(verify_against(&table, &good, &mut |_| {}), Ok(Verdict::Good("Test disc")));
+        let table = [Known {
+            title: "Test disc",
+            kind: Kind::SevenZip,
+            size: 11,
+            md5: Box::leak(md5.into_boxed_str()),
+            source: "test",
+        }];
+        assert_eq!(
+            verify_against(&table, &good, &mut |_| {}),
+            Ok(Verdict::Good("Test disc"))
+        );
 
         // same size, other bytes: damaged
         let bad = dir.join("bad.7z");
         std::fs::write(&bad, b"a bad  disc").unwrap();
-        assert_eq!(verify_against(&table, &bad, &mut |_| {}), Err(DAMAGED.into()));
+        assert_eq!(
+            verify_against(&table, &bad, &mut |_| {}),
+            Err(DAMAGED.into())
+        );
 
         // cut short: damaged; something else entirely: wrong
         let short = dir.join("short.7z");
         std::fs::write(&short, b"a good").unwrap();
-        assert_eq!(verify_against(&table, &short, &mut |_| {}), Err(DAMAGED.into()));
+        assert_eq!(
+            verify_against(&table, &short, &mut |_| {}),
+            Err(DAMAGED.into())
+        );
         let other = dir.join("other.7z");
         std::fs::write(&other, b"a").unwrap();
-        assert_eq!(verify_against(&table, &other, &mut |_| {}), Err(WRONG.into()));
+        assert_eq!(
+            verify_against(&table, &other, &mut |_| {}),
+            Err(WRONG.into())
+        );
 
         // no reference for .iso files: checked by its contents later
         let iso = dir.join("disc.iso");
         std::fs::write(&iso, b"x").unwrap();
-        assert_eq!(verify_against(&table, &iso, &mut |_| {}), Ok(Verdict::Unchecked));
-        assert_eq!(verify_against(&table, &dir.join("disc.zip"), &mut |_| {}), Err(WRONG.into()));
+        assert_eq!(
+            verify_against(&table, &iso, &mut |_| {}),
+            Ok(Verdict::Unchecked)
+        );
+        assert_eq!(
+            verify_against(&table, &dir.join("disc.zip"), &mut |_| {}),
+            Err(WRONG.into())
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -541,12 +645,21 @@ mod tests {
         img[s(17)] = 255;
         img[s(17) + 1..s(17) + 6].copy_from_slice(b"CD001");
         let mut at = s(18);
-        for r in [rec(&[0], 18, 2048, 2), rec(&[1], 18, 2048, 2), rec(b"FFXIVSETUP.EXE;1", 20, 5, 0), rec(b"DATA", 19, 2048, 2)] {
+        for r in [
+            rec(&[0], 18, 2048, 2),
+            rec(&[1], 18, 2048, 2),
+            rec(b"FFXIVSETUP.EXE;1", 20, 5, 0),
+            rec(b"DATA", 19, 2048, 2),
+        ] {
             img[at..at + r.len()].copy_from_slice(&r);
             at += r.len();
         }
         let mut at = s(19);
-        for r in [rec(&[0], 19, 2048, 2), rec(&[1], 18, 2048, 2), rec(b"DATA1.HDR;1", 21, 3000, 0)] {
+        for r in [
+            rec(&[0], 19, 2048, 2),
+            rec(&[1], 18, 2048, 2),
+            rec(b"DATA1.HDR;1", 21, 3000, 0),
+        ] {
             img[at..at + r.len()].copy_from_slice(&r);
             at += r.len();
         }
@@ -564,7 +677,10 @@ mod tests {
         std::fs::write(dir.join("disc.iso"), &iso).unwrap();
         extract(&dir.join("disc.iso"), &dir.join("out-iso"), &mut |_| {}).unwrap();
         assert!(is_disc(&dir.join("out-iso")));
-        assert_eq!(std::fs::read(dir.join("out-iso/ffxivsetup.exe")).unwrap(), b"setup");
+        assert_eq!(
+            std::fs::read(dir.join("out-iso/ffxivsetup.exe")).unwrap(),
+            b"setup"
+        );
         let hdr = std::fs::read(dir.join("out-iso/data/data1.hdr")).unwrap();
         assert_eq!(hdr.len(), 3000);
         assert_eq!(hdr[2999], (2999 % 251) as u8);
@@ -579,10 +695,17 @@ mod tests {
             bin.extend_from_slice(&raw);
         }
         std::fs::write(dir.join("disc.bin"), &bin).unwrap();
-        std::fs::write(dir.join("disc.cue"), "FILE \"disc.bin\" BINARY\n  TRACK 01 MODE1/2352\n").unwrap();
+        std::fs::write(
+            dir.join("disc.cue"),
+            "FILE \"disc.bin\" BINARY\n  TRACK 01 MODE1/2352\n",
+        )
+        .unwrap();
         assert_eq!(find_bin(&dir.join("disc.cue")), Some(dir.join("disc.bin")));
         extract(&dir.join("disc.bin"), &dir.join("out-bin"), &mut |_| {}).unwrap();
-        assert_eq!(std::fs::read(dir.join("out-bin/data/data1.hdr")).unwrap(), hdr);
+        assert_eq!(
+            std::fs::read(dir.join("out-bin/data/data1.hdr")).unwrap(),
+            hdr
+        );
 
         // not a disc at all
         std::fs::write(dir.join("junk.iso"), vec![7u8; 2048 * 20]).unwrap();

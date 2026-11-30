@@ -45,31 +45,44 @@ fn main() {
             "--out" => out = PathBuf::from(args.next().expect("--out needs a path")),
             "--servers" => {
                 let p = args.next().expect("--servers needs a path");
-                servers = serde_json::from_reader(File::open(&p).expect("cannot open servers file")).expect("bad servers file");
+                servers =
+                    serde_json::from_reader(File::open(&p).expect("cannot open servers file"))
+                        .expect("bad servers file");
             }
             _ if root.is_none() => root = Some(PathBuf::from(a)),
             _ => panic!("unexpected argument {a}"),
         }
     }
     let root = root.unwrap_or_else(|| {
-        eprintln!("usage: make-manifest <patch folder> [--servers servers.json] [--out manifest.json]");
+        eprintln!(
+            "usage: make-manifest <patch folder> [--servers servers.json] [--out manifest.json]"
+        );
         std::process::exit(2)
     });
 
     let mut patches = Vec::new();
-    for repo_dir in std::fs::read_dir(&root).expect("cannot read the patch folder").flatten() {
+    for repo_dir in std::fs::read_dir(&root)
+        .expect("cannot read the patch folder")
+        .flatten()
+    {
         let id = repo_dir.file_name().to_string_lossy().to_string();
         let Some(repo) = repo_for(&id) else { continue };
-        let Ok(files) = std::fs::read_dir(repo_dir.path().join("patch")) else { continue };
+        let Ok(files) = std::fs::read_dir(repo_dir.path().join("patch")) else {
+            continue;
+        };
         for f in files.flatten() {
             let name = f.file_name().to_string_lossy().to_string();
-            let Some(version) = version_from_file_name(&name) else { continue };
+            let Some(version) = version_from_file_name(&name) else {
+                continue;
+            };
             eprintln!("hashing {id}/patch/{name}");
             patches.push(Patch {
                 repo,
                 version,
                 path: format!("{id}/patch/{name}"),
-                size: std::fs::metadata(f.path()).expect("cannot read patch").len(),
+                size: std::fs::metadata(f.path())
+                    .expect("cannot read patch")
+                    .len(),
                 sha256: sha256(&f.path()).expect("cannot read patch"),
             });
         }
@@ -77,10 +90,23 @@ fn main() {
     // Retail applied them in date order, boot and game interleaved.
     patches.sort_by(|a, b| a.version.cmp(&b.version));
 
-    let latest = |r: Repo| patches.iter().filter(|p| p.repo == r).map(|p| p.version.clone()).max().unwrap_or_default();
-    let manifest = Manifest { game_version: latest(Repo::Game), boot_version: latest(Repo::Boot), patches, servers };
+    let latest = |r: Repo| {
+        patches
+            .iter()
+            .filter(|p| p.repo == r)
+            .map(|p| p.version.clone())
+            .max()
+            .unwrap_or_default()
+    };
+    let manifest = Manifest {
+        game_version: latest(Repo::Game),
+        boot_version: latest(Repo::Boot),
+        patches,
+        servers,
+    };
     let total: u64 = manifest.patches.iter().map(|p| p.size).sum();
-    std::fs::write(&out, serde_json::to_string_pretty(&manifest).unwrap()).expect("cannot write manifest");
+    std::fs::write(&out, serde_json::to_string_pretty(&manifest).unwrap())
+        .expect("cannot write manifest");
     eprintln!(
         "{} patches, {:.2} GB, game {} boot {} -> {}",
         manifest.patches.len(),

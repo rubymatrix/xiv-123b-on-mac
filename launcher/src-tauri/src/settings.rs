@@ -55,7 +55,10 @@ fn default_game_dir() -> Option<PathBuf> {
 
 impl Settings {
     pub fn load(path: &Path) -> Settings {
-        let mut settings: Settings = std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut settings: Settings = std::fs::read(path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
         for s in &mut settings.servers {
             s.fill_signup();
         }

@@ -74,21 +74,41 @@ impl Server {
 /// The retail patch file names carry their version: `D2010.09.19.0000.patch`.
 pub fn version_from_file_name(name: &str) -> Option<String> {
     let v = name.strip_prefix('D')?.strip_suffix(".patch")?;
-    let ok = v.len() == 15 && v.chars().enumerate().all(|(i, c)| if [4, 7, 10].contains(&i) { c == '.' } else { c.is_ascii_digit() });
+    let ok = v.len() == 15
+        && v.chars().enumerate().all(|(i, c)| {
+            if [4, 7, 10].contains(&i) {
+                c == '.'
+            } else {
+                c.is_ascii_digit()
+            }
+        });
     ok.then(|| v.to_string())
 }
 
 pub fn url_join(base: &str, path: &str) -> String {
-    format!("{}/{}", base.trim_end_matches('/'), path.trim_start_matches('/'))
+    format!(
+        "{}/{}",
+        base.trim_end_matches('/'),
+        path.trim_start_matches('/')
+    )
 }
 
 pub async fn fetch(client: &reqwest::Client, base: &str) -> Result<Manifest, String> {
     let url = url_join(base, "manifest.json");
-    let resp = client.get(&url).send().await.map_err(|e| format!("could not reach the patch server: {e}"))?;
+    let resp = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| format!("could not reach the patch server: {e}"))?;
     if !resp.status().is_success() {
-        return Err(format!("the patch server answered {} for {url}", resp.status()));
+        return Err(format!(
+            "the patch server answered {} for {url}",
+            resp.status()
+        ));
     }
-    resp.json().await.map_err(|e| format!("the patch server's manifest is unreadable: {e}"))
+    resp.json()
+        .await
+        .map_err(|e| format!("the patch server's manifest is unreadable: {e}"))
 }
 
 #[cfg(test)]
@@ -97,11 +117,22 @@ mod tests {
 
     #[test]
     fn signup_beside_sign_in() {
-        let mut s = Server { name: "m".into(), login_url: "http://h:8000/login/".into(), signup_url: None, lobby_host: "h".into() };
+        let mut s = Server {
+            name: "m".into(),
+            login_url: "http://h:8000/login/".into(),
+            signup_url: None,
+            lobby_host: "h".into(),
+        };
         s.fill_signup();
-        assert_eq!(s.signup_url.as_deref(), Some("http://h:8000/login_su/create_user.php"));
+        assert_eq!(
+            s.signup_url.as_deref(),
+            Some("http://h:8000/login_su/create_user.php")
+        );
         // a server that says where is left alone; one that isn't Meteor-shaped gets none
-        let mut other = Server { login_url: "https://h/auth".into(), ..s.clone() };
+        let mut other = Server {
+            login_url: "https://h/auth".into(),
+            ..s.clone()
+        };
         other.signup_url = None;
         other.fill_signup();
         assert_eq!(other.signup_url, None);
@@ -109,7 +140,10 @@ mod tests {
 
     #[test]
     fn joins_and_reads_manifests() {
-        assert_eq!(url_join("http://h/ffxiv/", "/48eca647/patch/D1.patch"), "http://h/ffxiv/48eca647/patch/D1.patch");
+        assert_eq!(
+            url_join("http://h/ffxiv/", "/48eca647/patch/D1.patch"),
+            "http://h/ffxiv/48eca647/patch/D1.patch"
+        );
         let m: Manifest = serde_json::from_str(
             r#"{"game_version":"2012.09.19.0001","boot_version":"2010.09.18.0000",
                 "patches":[{"repo":"game","version":"2012.09.19.0001","path":"p","size":1,"sha256":"00"}]}"#,
@@ -122,9 +156,15 @@ mod tests {
 
     #[test]
     fn versions() {
-        assert_eq!(super::version_from_file_name("D2012.09.19.0001.patch").as_deref(), Some("2012.09.19.0001"));
+        assert_eq!(
+            super::version_from_file_name("D2012.09.19.0001.patch").as_deref(),
+            Some("2012.09.19.0001")
+        );
         assert_eq!(super::version_from_file_name("D2012.09.19.patch"), None);
-        assert_eq!(super::version_from_file_name("D2012x09.19.0001.patch"), None);
+        assert_eq!(
+            super::version_from_file_name("D2012x09.19.0001.patch"),
+            None
+        );
         assert_eq!(super::version_from_file_name("2012.09.19.0001.patch"), None);
     }
 }

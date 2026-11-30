@@ -11,7 +11,9 @@ use base64::Engine;
 use blowfish::cipher::{generic_array::GenericArray, BlockEncrypt, KeyInit};
 
 pub fn launch_arg(session: &str, tick: u32) -> String {
-    let plain = format!(" T ={tick} /LANG =en-us /REGION =2 /SERVER_UTC =1356916742 /SESSION_ID ={session}");
+    let plain = format!(
+        " T ={tick} /LANG =en-us /REGION =2 /SERVER_UTC =1356916742 /SESSION_ID ={session}"
+    );
     let mut buf = plain.into_bytes();
     buf.push(0);
     let key = format!("{:08x}", tick & !0xFFFF);
@@ -21,7 +23,10 @@ pub fn launch_arg(session: &str, tick: u32) -> String {
     for block in buf[..whole].chunks_exact_mut(8) {
         cipher.encrypt_block(GenericArray::from_mut_slice(block));
     }
-    let enc = base64::engine::general_purpose::STANDARD.encode(&buf).replace('+', "-").replace('/', "_");
+    let enc = base64::engine::general_purpose::STANDARD
+        .encode(&buf)
+        .replace('+', "-")
+        .replace('/', "_");
     format!("sqex0002{enc}!////")
 }
 
@@ -42,7 +47,9 @@ pub type Wait = Box<dyn FnOnce() + Send>;
 
 pub fn start(l: &Launch) -> Result<Wait, String> {
     if l.lobby_host.is_empty() || l.lobby_host.len() > LOBBY_HOST_MAX {
-        return Err(format!("the lobby host name must be 1-{LOBBY_HOST_MAX} characters"));
+        return Err(format!(
+            "the lobby host name must be 1-{LOBBY_HOST_MAX} characters"
+        ));
     }
     if !l.game_dir.join("ffxivgame.exe").is_file() {
         return Err("ffxivgame.exe is not in the game folder".into());
@@ -68,7 +75,10 @@ mod platform {
     }
 
     pub fn start(l: &Launch) -> Result<Wait, String> {
-        let boot = resolve(l.xivboot.ok_or("choose the recompiled client (xivboot) in Settings")?);
+        let boot = resolve(
+            l.xivboot
+                .ok_or("choose the recompiled client (xivboot) in Settings")?,
+        );
         if !boot.is_file() {
             return Err(format!("{} does not exist", boot.display()));
         }
@@ -105,8 +115,8 @@ mod platform {
     use windows_sys::Win32::System::Memory::{VirtualProtectEx, PAGE_EXECUTE_READWRITE};
     use windows_sys::Win32::System::SystemInformation::GetTickCount;
     use windows_sys::Win32::System::Threading::{
-        CreateProcessW, ResumeThread, TerminateProcess, WaitForSingleObject, CREATE_SUSPENDED, INFINITE,
-        PROCESS_INFORMATION, STARTUPINFOW,
+        CreateProcessW, ResumeThread, TerminateProcess, WaitForSingleObject, CREATE_SUSPENDED,
+        INFINITE, PROCESS_INFORMATION, STARTUPINFOW,
     };
 
     /// ffxivgame.exe has no relocations, so it always loads at its preferred base.
@@ -128,7 +138,13 @@ mod platform {
             return Err("could not unprotect the game's memory".into());
         }
         let mut written = 0usize;
-        let ok = WriteProcessMemory(process, addr, bytes.as_ptr() as *const c_void, bytes.len(), &mut written);
+        let ok = WriteProcessMemory(
+            process,
+            addr,
+            bytes.as_ptr() as *const c_void,
+            bytes.len(),
+            &mut written,
+        );
         VirtualProtectEx(process, addr, bytes.len(), old, &mut old);
         if ok == 0 || written != bytes.len() {
             return Err("could not patch the game's memory".into());
@@ -144,7 +160,8 @@ mod platform {
     pub fn start(l: &Launch) -> Result<Wait, String> {
         let exe = l.game_dir.join("ffxivgame.exe");
         let tick = unsafe { GetTickCount() };
-        let mut cmd = wide(format!("\"{}\" {}", exe.display(), launch_arg(l.session, tick)).as_ref());
+        let mut cmd =
+            wide(format!("\"{}\" {}", exe.display(), launch_arg(l.session, tick)).as_ref());
         let cwd = wide(l.game_dir.as_os_str());
 
         let mut si: STARTUPINFOW = unsafe { std::mem::zeroed() };
@@ -165,13 +182,17 @@ mod platform {
             )
         };
         if ok == 0 {
-            return Err(format!("could not start the game: {}", std::io::Error::last_os_error()));
+            return Err(format!(
+                "could not start the game: {}",
+                std::io::Error::last_os_error()
+            ));
         }
 
         let mut host = l.lobby_host.as_bytes().to_vec();
         host.push(0);
         let patched = unsafe {
-            write(pi.hProcess, HANDSHAKE_TIME, &HANDSHAKE_TIME_PATCH).and_then(|_| write(pi.hProcess, LOBBY_HOST, &host))
+            write(pi.hProcess, HANDSHAKE_TIME, &HANDSHAKE_TIME_PATCH)
+                .and_then(|_| write(pi.hProcess, LOBBY_HOST, &host))
         };
         unsafe {
             if patched.is_err() {
@@ -210,6 +231,9 @@ mod tests {
     fn matches_the_reference_argument() {
         // tools/xiv_args.py in recomp, for the same session and tick.
         let session = "0123456789abcdef0123456789abcdef0123456789abcdef01234567";
-        assert_eq!(super::launch_arg(session, 0x10000), include_str!("../tests/launch_arg.txt").trim());
+        assert_eq!(
+            super::launch_arg(session, 0x10000),
+            include_str!("../tests/launch_arg.txt").trim()
+        );
     }
 }

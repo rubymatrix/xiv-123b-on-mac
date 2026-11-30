@@ -30,7 +30,10 @@ pub async fn sha256_file(path: PathBuf) -> Result<String, String> {
 /// Is `path` already the file the manifest describes?
 pub async fn is_complete(path: &Path, size: u64, sha256: &str) -> bool {
     match tokio::fs::metadata(path).await {
-        Ok(m) if m.len() == size => sha256_file(path.to_path_buf()).await.map(|h| h.eq_ignore_ascii_case(sha256)).unwrap_or(false),
+        Ok(m) if m.len() == size => sha256_file(path.to_path_buf())
+            .await
+            .map(|h| h.eq_ignore_ascii_case(sha256))
+            .unwrap_or(false),
         _ => false,
     }
 }
@@ -50,7 +53,9 @@ pub async fn fetch(
         return Ok(());
     }
     if let Some(dir) = dest.parent() {
-        tokio::fs::create_dir_all(dir).await.map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        tokio::fs::create_dir_all(dir)
+            .await
+            .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     }
     let mut part_name = dest.file_name().unwrap_or_default().to_os_string();
     part_name.push(".part");
@@ -72,9 +77,14 @@ pub async fn fetch(
     let got = sha256_file(part.clone()).await?;
     if !got.eq_ignore_ascii_case(sha256) {
         let _ = tokio::fs::remove_file(&part).await;
-        return Err(format!("{} was corrupted in transit; try again", file_name(dest)));
+        return Err(format!(
+            "{} was corrupted in transit; try again",
+            file_name(dest)
+        ));
     }
-    tokio::fs::rename(&part, dest).await.map_err(|e| e.to_string())
+    tokio::fs::rename(&part, dest)
+        .await
+        .map_err(|e| e.to_string())
 }
 
 async fn fetch_once(
@@ -85,7 +95,10 @@ async fn fetch_once(
     cancel: &AtomicBool,
     progress: &mut impl FnMut(u64),
 ) -> Result<(), String> {
-    let mut have = tokio::fs::metadata(part).await.map(|m| m.len()).unwrap_or(0);
+    let mut have = tokio::fs::metadata(part)
+        .await
+        .map(|m| m.len())
+        .unwrap_or(0);
     if have > size {
         have = 0;
     }
@@ -93,10 +106,15 @@ async fn fetch_once(
     if have > 0 {
         req = req.header(reqwest::header::RANGE, format!("bytes={have}-"));
     }
-    let resp = req.send().await.map_err(|e| format!("download failed: {e}"))?;
+    let resp = req
+        .send()
+        .await
+        .map_err(|e| format!("download failed: {e}"))?;
     let status = resp.status();
     let resumed = status == reqwest::StatusCode::PARTIAL_CONTENT;
-    if !status.is_success() && !(have == size && status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE) {
+    if !status.is_success()
+        && !(have == size && status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE)
+    {
         return Err(format!("the patch server answered {status} for {url}"));
     }
     if have == size && !status.is_success() {
@@ -121,7 +139,9 @@ async fn fetch_once(
             return Err("cancelled".into());
         }
         let piece = piece.map_err(|e| format!("download interrupted: {e}"))?;
-        file.write_all(&piece).await.map_err(|e| format!("cannot write {}: {e}", part.display()))?;
+        file.write_all(&piece)
+            .await
+            .map_err(|e| format!("cannot write {}: {e}", part.display()))?;
         done += piece.len() as u64;
         progress(done);
     }
@@ -133,7 +153,9 @@ async fn fetch_once(
 }
 
 fn file_name(p: &Path) -> String {
-    p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()
+    p.file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -156,7 +178,11 @@ mod tests {
                 let req = String::from_utf8_lossy(&buf[..got]).to_string();
                 let start: usize = req
                     .lines()
-                    .find_map(|l| l.to_ascii_lowercase().strip_prefix("range: bytes=").map(|r| r.trim_end_matches('-').parse().unwrap()))
+                    .find_map(|l| {
+                        l.to_ascii_lowercase()
+                            .strip_prefix("range: bytes=")
+                            .map(|r| r.trim_end_matches('-').parse().unwrap())
+                    })
                     .unwrap_or(0);
                 log.lock().unwrap().push(format!("{start}"));
                 let body = &data[start..];
@@ -187,7 +213,17 @@ mod tests {
         let out = dest("resume");
         let client = reqwest::Client::new();
         let mut last = 0;
-        fetch(&client, &url, &out, data.len() as u64, &sha, &AtomicBool::new(false), |n| last = n).await.unwrap();
+        fetch(
+            &client,
+            &url,
+            &out,
+            data.len() as u64,
+            &sha,
+            &AtomicBool::new(false),
+            |n| last = n,
+        )
+        .await
+        .unwrap();
         assert_eq!(std::fs::read(&out).unwrap(), data);
         assert_eq!(last, data.len() as u64);
         let seen = seen.lock().unwrap().clone();
@@ -203,7 +239,17 @@ mod tests {
         let (url, _) = serve(data.clone());
         let out = dest("corrupt");
         let wrong = hex::encode(Sha256::digest(b"other"));
-        let e = fetch(&reqwest::Client::new(), &url, &out, 1000, &wrong, &AtomicBool::new(false), |_| {}).await.unwrap_err();
+        let e = fetch(
+            &reqwest::Client::new(),
+            &url,
+            &out,
+            1000,
+            &wrong,
+            &AtomicBool::new(false),
+            |_| {},
+        )
+        .await
+        .unwrap_err();
         assert!(e.contains("corrupted"), "{e}");
         assert!(!out.exists());
     }

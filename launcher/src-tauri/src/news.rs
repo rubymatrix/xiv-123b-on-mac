@@ -47,16 +47,27 @@ fn absolute(base: &str, path: &str) -> String {
 
 pub async fn fetch(client: &reqwest::Client, base: &str) -> Result<News, String> {
     let url = url_join(base, "news.json");
-    let resp = client.get(&url).send().await.map_err(|e| format!("could not reach the patch server: {e}"))?;
+    let resp = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| format!("could not reach the patch server: {e}"))?;
     if !resp.status().is_success() {
         return Err(format!("no news ({})", resp.status()));
     }
-    let mut news: News = resp.json().await.map_err(|e| format!("the news file is unreadable: {e}"))?;
+    let mut news: News = resp
+        .json()
+        .await
+        .map_err(|e| format!("the news file is unreadable: {e}"))?;
     for b in &mut news.banners {
         b.image = absolute(base, &b.image);
     }
     // Only web links leave the launcher.
-    let web = |l: &Option<String>| l.as_ref().filter(|u| u.starts_with("https://") || u.starts_with("http://")).cloned();
+    let web = |l: &Option<String>| {
+        l.as_ref()
+            .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+            .cloned()
+    };
     for b in &mut news.banners {
         b.link = web(&b.link);
     }
@@ -70,8 +81,14 @@ pub async fn fetch(client: &reqwest::Client, base: &str) -> Result<News, String>
 mod tests {
     #[test]
     fn relative_images_are_on_the_patch_server() {
-        assert_eq!(super::absolute("http://h/ffxiv", "news/a.webp"), "http://h/ffxiv/news/a.webp");
-        assert_eq!(super::absolute("http://h/ffxiv", "https://cdn/a.webp"), "https://cdn/a.webp");
+        assert_eq!(
+            super::absolute("http://h/ffxiv", "news/a.webp"),
+            "http://h/ffxiv/news/a.webp"
+        );
+        assert_eq!(
+            super::absolute("http://h/ffxiv", "https://cdn/a.webp"),
+            "https://cdn/a.webp"
+        );
         let n: super::News = serde_json::from_str("{}").unwrap();
         assert!(n.banners.is_empty() && n.items.is_empty());
     }

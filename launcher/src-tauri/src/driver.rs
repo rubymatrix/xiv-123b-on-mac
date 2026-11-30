@@ -32,7 +32,9 @@ pub fn driver_result(id: u64, value: String) {
 
 /// Listens when XIV_LAUNCHER_DRIVER names a port, in a debug build.
 pub fn start(app: &AppHandle) {
-    let Some(port) = crate::testenv::setting("XIV_LAUNCHER_DRIVER").and_then(|p| p.trim().parse::<u16>().ok()) else {
+    let Some(port) =
+        crate::testenv::setting("XIV_LAUNCHER_DRIVER").and_then(|p| p.trim().parse::<u16>().ok())
+    else {
         return;
     };
     let listener = match TcpListener::bind(("127.0.0.1", port)) {
@@ -53,7 +55,9 @@ pub fn start(app: &AppHandle) {
 }
 
 fn serve(app: &AppHandle, stream: TcpStream) {
-    let Ok(mut out) = stream.try_clone() else { return };
+    let Ok(mut out) = stream.try_clone() else {
+        return;
+    };
     for line in BufReader::new(stream).lines().map_while(Result::ok) {
         if line.trim().is_empty() {
             continue;
@@ -65,7 +69,11 @@ fn serve(app: &AppHandle, stream: TcpStream) {
             },
             Err(e) => error(&format!("not JSON: {e}")),
         };
-        if out.write_all(answer.as_bytes()).and_then(|_| out.write_all(b"\n")).is_err() {
+        if out
+            .write_all(answer.as_bytes())
+            .and_then(|_| out.write_all(b"\n"))
+            .is_err()
+        {
             return;
         }
     }
@@ -77,10 +85,16 @@ fn error(message: &str) -> String {
 
 /// Runs `js` (an async function's body) in the main window and waits for what it returns.
 fn run(app: &AppHandle, js: &str) -> String {
-    let Some(window) = app.get_webview_window("main") else { return error("no main window") };
+    let Some(window) = app.get_webview_window("main") else {
+        return error("no main window");
+    };
     let id = NEXT.fetch_add(1, Ordering::Relaxed);
     let (tx, rx) = mpsc::channel();
-    PENDING.lock().unwrap().get_or_insert_with(HashMap::new).insert(id, tx);
+    PENDING
+        .lock()
+        .unwrap()
+        .get_or_insert_with(HashMap::new)
+        .insert(id, tx);
     // A script with a syntax error never runs, so never answers: a guard timer set first answers
     // for it unless the script's first statement clears it. The window's CSP forbids eval, so the
     // page cannot compile the body itself.

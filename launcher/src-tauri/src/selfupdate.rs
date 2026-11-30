@@ -32,7 +32,10 @@ pub async fn install(app: &AppHandle, progress: impl Fn(String)) -> Result<(), S
         .await
         .map_err(|e| format!("looking for the update: {e}"))?
         .ok_or("there is no newer launcher")?;
-    progress(format!("Downloading XIV on Anything {}…", update.version.trim_start_matches('v')));
+    progress(format!(
+        "Downloading XIV on Anything {}…",
+        update.version.trim_start_matches('v')
+    ));
     let (mut got, mut shown) = (0u64, 0u64);
     update
         .download_and_install(

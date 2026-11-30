@@ -142,7 +142,10 @@ pub fn apply(
     cancel: &AtomicBool,
     mut progress: impl FnMut(u64),
 ) -> Result<(), Error> {
-    let mut r = Counting { inner: BufReader::with_capacity(1 << 20, File::open(patch)?), read: 0 };
+    let mut r = Counting {
+        inner: BufReader::with_capacity(1 << 20, File::open(patch)?),
+        read: 0,
+    };
 
     let mut magic = [0u8; 12];
     r.read_exact(&mut magic)?;
@@ -165,7 +168,11 @@ pub fn apply(
 
         let mut crc = crc32fast::Hasher::new();
         crc.update(&tag);
-        let mut chunk = Chunk { inner: &mut r, left: size, crc };
+        let mut chunk = Chunk {
+            inner: &mut r,
+            left: size,
+            crc,
+        };
 
         match &tag {
             b"ETRY" => entry(&mut chunk, game_dir)?,
@@ -180,7 +187,12 @@ pub fn apply(
                 }
             }
             b"FHDR" | b"APLY" | b"HIST" | b"DIFF" => {}
-            _ => return Err(bad(format!("unknown chunk {}", String::from_utf8_lossy(&tag)))),
+            _ => {
+                return Err(bad(format!(
+                    "unknown chunk {}",
+                    String::from_utf8_lossy(&tag)
+                )))
+            }
         }
         chunk.skip_rest()?;
         let want = chunk.crc.finalize();
@@ -188,7 +200,10 @@ pub fn apply(
         let mut stored = [0u8; 4];
         r.read_exact(&mut stored)?;
         if u32::from_be_bytes(stored) != want {
-            return Err(bad(format!("chunk {} failed its CRC check", String::from_utf8_lossy(&tag))));
+            return Err(bad(format!(
+                "chunk {} failed its CRC check",
+                String::from_utf8_lossy(&tag)
+            )));
         }
     }
     progress(r.read);
@@ -200,7 +215,11 @@ fn read_exact_or_eof(r: &mut impl Read, buf: &mut [u8]) -> Result<bool, Error> {
     while got < buf.len() {
         let n = r.read(&mut buf[got..])?;
         if n == 0 {
-            return if got == 0 { Ok(false) } else { Err(bad("patch ends mid-chunk")) };
+            return if got == 0 {
+                Ok(false)
+            } else {
+                Err(bad("patch ends mid-chunk"))
+            };
         }
         got += n;
     }
@@ -225,8 +244,19 @@ fn entry<R: Read>(c: &mut Chunk<'_, R>, game_dir: &Path) -> Result<(), Error> {
             let mut data = (&mut *c).take(stored);
             match compression {
                 b'N' => write_file(&target, &mut data, new_size, &dst_sha1, &rel)?,
-                b'Z' => write_file(&target, ZlibDecoder::new(&mut data), new_size, &dst_sha1, &rel)?,
-                other => return Err(bad(format!("unknown compression {:?} for {rel}", other as char))),
+                b'Z' => write_file(
+                    &target,
+                    ZlibDecoder::new(&mut data),
+                    new_size,
+                    &dst_sha1,
+                    &rel,
+                )?,
+                other => {
+                    return Err(bad(format!(
+                        "unknown compression {:?} for {rel}",
+                        other as char
+                    )))
+                }
             }
             // Whatever the zlib stream left unread, so the entries that follow stay in step.
             io::copy(&mut data, &mut io::sink())?;
@@ -242,7 +272,13 @@ fn entry<R: Read>(c: &mut Chunk<'_, R>, game_dir: &Path) -> Result<(), Error> {
 
 /// Writes next to the target and renames over it once the content checks out, so an interrupted
 /// patch never leaves a half-written game file.
-fn write_file(target: &Path, mut data: impl Read, size: u64, sha1: &[u8; 20], rel: &str) -> Result<(), Error> {
+fn write_file(
+    target: &Path,
+    mut data: impl Read,
+    size: u64,
+    sha1: &[u8; 20],
+    rel: &str,
+) -> Result<(), Error> {
     if let Some(dir) = target.parent() {
         fs::create_dir_all(dir)?;
     }
@@ -332,7 +368,8 @@ mod tests {
     }
 
     fn tempdir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("xivlauncher-test-{name}-{}", std::process::id()));
+        let d =
+            std::env::temp_dir().join(format!("xivlauncher-test-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
@@ -370,12 +407,24 @@ mod tests {
         *c.last_mut().unwrap() ^= 1;
         p.extend(c);
         fs::write(dir.join("crc.patch"), p).unwrap();
-        assert!(apply(&dir.join("crc.patch"), &dir, &AtomicBool::new(false), |_| {}).is_err());
+        assert!(apply(
+            &dir.join("crc.patch"),
+            &dir,
+            &AtomicBool::new(false),
+            |_| {}
+        )
+        .is_err());
 
         let mut p = MAGIC.to_vec();
         p.extend(etry("../escape.txt", b'A', b"no", false));
         fs::write(dir.join("esc.patch"), p).unwrap();
-        assert!(apply(&dir.join("esc.patch"), &dir.join("g"), &AtomicBool::new(false), |_| {}).is_err());
+        assert!(apply(
+            &dir.join("esc.patch"),
+            &dir.join("g"),
+            &AtomicBool::new(false),
+            |_| {}
+        )
+        .is_err());
         assert!(!dir.join("escape.txt").exists());
     }
 
@@ -401,7 +450,10 @@ mod tests {
     fn rejects_unknown_chunks_and_truncation() {
         let dir = tempdir("unknown");
         let p = patch(&dir, "u.patch", &[chunk(b"WHAT", b"")]);
-        assert!(apply(&p, &dir, &AtomicBool::new(false), |_| {}).unwrap_err().to_string().contains("unknown chunk"));
+        assert!(apply(&p, &dir, &AtomicBool::new(false), |_| {})
+            .unwrap_err()
+            .to_string()
+            .contains("unknown chunk"));
 
         let full = etry("a.bin", b'A', b"data", false);
         let p = patch(&dir, "t.patch", &[full[..full.len() - 6].to_vec()]);
@@ -432,7 +484,14 @@ mod tests {
     fn applying_twice_is_harmless_and_progress_reaches_the_end() {
         let dir = tempdir("twice");
         let game = dir.join("g");
-        let p = patch(&dir, "p.patch", &[etry("d/x.bin", b'A', &[7u8; 10_000], true), chunk(b"APLY", &[0; 12])]);
+        let p = patch(
+            &dir,
+            "p.patch",
+            &[
+                etry("d/x.bin", b'A', &[7u8; 10_000], true),
+                chunk(b"APLY", &[0; 12]),
+            ],
+        );
         let mut last = 0;
         for _ in 0..2 {
             apply(&p, &game, &AtomicBool::new(false), |n| last = n).unwrap();
@@ -453,7 +512,10 @@ mod tests {
     #[test]
     fn windows_paths_and_drive_letters() {
         let root = Path::new("/game");
-        assert_eq!(safe_join(root, "data\\a.dat").unwrap(), Path::new("/game/data/a.dat"));
+        assert_eq!(
+            safe_join(root, "data\\a.dat").unwrap(),
+            Path::new("/game/data/a.dat")
+        );
         assert!(safe_join(root, "C:\\x").is_err());
         assert!(safe_join(root, "/").is_err());
         assert!(safe_join(root, "a/../../b").is_err());

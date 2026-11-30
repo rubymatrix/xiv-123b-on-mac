@@ -1,8 +1,8 @@
 pub mod client;
 pub mod deck;
 pub mod disc;
-pub mod driver;
 pub mod download;
+pub mod driver;
 pub mod launch;
 pub mod login;
 pub mod manifest;
@@ -67,7 +67,11 @@ struct Finished {
 }
 
 /// The launcher's own folders: the OS's, or under XIV_LAUNCHER_HOME in a test (testenv.rs).
-fn dir(app: &AppHandle, test: &str, os: fn(&tauri::path::PathResolver<tauri::Wry>) -> tauri::Result<PathBuf>) -> Result<PathBuf, String> {
+fn dir(
+    app: &AppHandle,
+    test: &str,
+    os: fn(&tauri::path::PathResolver<tauri::Wry>) -> tauri::Result<PathBuf>,
+) -> Result<PathBuf, String> {
     match testenv::home() {
         Some(h) => Ok(h.join(test)),
         None => os(app.path()).map_err(|e| e.to_string()),
@@ -109,7 +113,10 @@ fn status(state: &AppState) -> Status {
     let manifest = state.manifest.lock().unwrap();
     let install = settings.game_dir.as_deref().map(patcher::install_state);
 
-    let mut servers: Vec<Server> = manifest.as_ref().map(|m| m.servers.clone()).unwrap_or_default();
+    let mut servers: Vec<Server> = manifest
+        .as_ref()
+        .map(|m| m.servers.clone())
+        .unwrap_or_default();
     servers.iter_mut().for_each(Server::fill_signup);
     for s in &settings.servers {
         if !servers.iter().any(|x| x.name == s.name) {
@@ -119,7 +126,10 @@ fn status(state: &AppState) -> Status {
     let update = match (&*manifest, settings.game_dir.as_deref()) {
         (Ok(m), Some(dir)) if patcher::install_state(dir).is_install => {
             let need = patcher::needed(m, dir);
-            Some(UpdateInfo { count: need.len(), bytes: need.iter().map(|p| p.size).sum() })
+            Some(UpdateInfo {
+                count: need.len(),
+                bytes: need.iter().map(|p| p.size).sum(),
+            })
         }
         _ => None,
     };
@@ -131,7 +141,12 @@ fn status(state: &AppState) -> Status {
         manifest_error: manifest.as_ref().err().cloned(),
         update,
         updating: state.update.lock().unwrap().is_some(),
-        signed_in: state.session.lock().unwrap().as_ref().map(|s| s.server.clone()),
+        signed_in: state
+            .session
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|s| s.server.clone()),
         settings,
     }
 }
@@ -140,7 +155,9 @@ fn status(state: &AppState) -> Status {
 /// (at build or run time) points a launcher somewhere else for testing.
 /// A test launcher that is offline reaches only a patch server it was given.
 fn patch_server() -> Result<String, String> {
-    let given = std::env::var("XIV_PATCH_SERVER").ok().or_else(|| option_env!("XIV_PATCH_SERVER").map(str::to_string));
+    let given = std::env::var("XIV_PATCH_SERVER")
+        .ok()
+        .or_else(|| option_env!("XIV_PATCH_SERVER").map(str::to_string));
     match given {
         Some(url) => Ok(url),
         None if testenv::offline() => Err("offline: no patch server".into()),
@@ -166,10 +183,18 @@ async fn get_status(state: State<'_, AppState>, refresh: bool) -> Result<Status,
 }
 
 #[tauri::command]
-async fn save_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> Result<Status, String> {
+async fn save_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    settings: Settings,
+) -> Result<Status, String> {
     for s in &settings.servers {
         if s.lobby_host.len() > launch::LOBBY_HOST_MAX {
-            return Err(format!("{}: the lobby host name can be at most {} characters", s.name, launch::LOBBY_HOST_MAX));
+            return Err(format!(
+                "{}: the lobby host name can be at most {} characters",
+                s.name,
+                launch::LOBBY_HOST_MAX
+            ));
         }
     }
     settings.save(&settings_path(&app)?)?;
@@ -183,9 +208,14 @@ async fn start_update(app: AppHandle, state: State<'_, AppState>) -> Result<(), 
         return Err("sign in first".into());
     }
     let settings = state.settings.lock().unwrap().clone();
-    let game_dir = settings.game_dir.clone().ok_or("choose the game folder in Settings first")?;
+    let game_dir = settings
+        .game_dir
+        .clone()
+        .ok_or("choose the game folder in Settings first")?;
     if !patcher::install_state(&game_dir).is_install {
-        return Err("That folder isn't a FINAL FANTASY XIV install (no ffxivboot.exe or game.ver).".into());
+        return Err(
+            "That folder isn't a FINAL FANTASY XIV install (no ffxivboot.exe or game.ver).".into(),
+        );
     }
     let manifest = state.manifest.lock().unwrap().clone()?;
     let patches = patcher::needed(&manifest, &game_dir);
@@ -240,7 +270,13 @@ async fn start_update(app: AppHandle, state: State<'_, AppState>) -> Result<(), 
             Err(e) => Some(e),
         };
         let _ = app.emit("update-progress", state.progress.lock().unwrap().clone());
-        let _ = app.emit("update-finished", Finished { ok: error.is_none(), error });
+        let _ = app.emit(
+            "update-finished",
+            Finished {
+                ok: error.is_none(),
+                error,
+            },
+        );
     });
     Ok(())
 }
@@ -257,8 +293,17 @@ fn cancel_update(state: State<'_, AppState>) {
     }
 }
 
-async fn start_session(app: &AppHandle, state: &AppState, server: String, id: String, remember: Option<String>) -> Result<Status, String> {
-    *state.session.lock().unwrap() = Some(Session { server: server.clone(), id });
+async fn start_session(
+    app: &AppHandle,
+    state: &AppState,
+    server: String,
+    id: String,
+    remember: Option<String>,
+) -> Result<Status, String> {
+    *state.session.lock().unwrap() = Some(Session {
+        server: server.clone(),
+        id,
+    });
     {
         let mut settings = state.settings.lock().unwrap();
         settings.last_server = Some(server);
@@ -270,7 +315,11 @@ async fn start_session(app: &AppHandle, state: &AppState, server: String, id: St
 }
 
 fn server_named(state: &AppState, name: &str) -> Result<Server, String> {
-    status(state).servers.into_iter().find(|s| s.name == name).ok_or_else(|| "Choose a server.".to_string())
+    status(state)
+        .servers
+        .into_iter()
+        .find(|s| s.name == name)
+        .ok_or_else(|| "Choose a server.".to_string())
 }
 
 #[tauri::command]
@@ -301,7 +350,10 @@ async fn sign_up(
     email: String,
 ) -> Result<Status, String> {
     let srv = server_named(&state, &server)?;
-    let url = srv.signup_url.clone().ok_or("This server doesn't take new accounts here.")?;
+    let url = srv
+        .signup_url
+        .clone()
+        .ok_or("This server doesn't take new accounts here.")?;
     let user = user.trim().to_string();
     let id = login::sign_up(&url, &user, &password, email.trim()).await?;
     start_session(&app, &state, server, id, Some(user)).await
@@ -318,7 +370,12 @@ fn sign_out(state: State<'_, AppState>) -> Result<Status, String> {
 
 #[tauri::command]
 async fn play(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    let session = state.session.lock().unwrap().clone().ok_or("sign in first")?;
+    let session = state
+        .session
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or("sign in first")?;
     let st = status(&state);
     if st.updating {
         return Err("wait for the update to finish".into());
@@ -326,8 +383,17 @@ async fn play(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> 
     if st.update.as_ref().is_some_and(|u| u.count > 0) {
         return Err("the game needs updating first".into());
     }
-    let srv = st.servers.iter().find(|s| s.name == session.server).cloned().ok_or("that server is gone")?;
-    let game_dir = st.settings.game_dir.clone().ok_or("choose the game folder in Settings first")?;
+    let srv = st
+        .servers
+        .iter()
+        .find(|s| s.name == session.server)
+        .cloned()
+        .ok_or("that server is gone")?;
+    let game_dir = st
+        .settings
+        .game_dir
+        .clone()
+        .ok_or("choose the game folder in Settings first")?;
     let log_dir = log_dir(&app)?;
     // macOS: the client chosen in Settings, else the launcher's own, rebuilt first when main's
     // runtime.json has moved on from it
@@ -350,7 +416,10 @@ async fn play(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> 
     }
     std::thread::spawn(move || {
         wait();
-        if let Some(window) = app.get_webview_window("main").filter(|_| !testenv::hidden()) {
+        if let Some(window) = app
+            .get_webview_window("main")
+            .filter(|_| !testenv::hidden())
+        {
             let _ = window.show();
             let _ = window.unminimize();
             let _ = window.set_focus();
@@ -361,7 +430,12 @@ async fn play(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> 
 }
 
 /// The launcher's own client, built (or rebuilt) when it is missing or older than main's.
-async fn ensure_client(app: &AppHandle, state: &AppState, game_dir: &std::path::Path, host: &str) -> Result<PathBuf, String> {
+async fn ensure_client(
+    app: &AppHandle,
+    state: &AppState,
+    game_dir: &std::path::Path,
+    host: &str,
+) -> Result<PathBuf, String> {
     let src = client::source();
     let st = client::status(&src, client::fetch_manifest(&state.client).await);
     if st.launcher_too_old {
@@ -372,7 +446,11 @@ async fn ensure_client(app: &AppHandle, state: &AppState, game_dir: &std::path::
         let (app2, game_dir, host) = (app.clone(), game_dir.to_path_buf(), host.to_string());
         tauri::async_runtime::spawn_blocking(move || {
             let src = client::source();
-            let args = client::BuildArgs { game_dir: &game_dir, server_host: &host, app_dir: &app_dir };
+            let args = client::BuildArgs {
+                game_dir: &game_dir,
+                server_host: &host,
+                app_dir: &app_dir,
+            };
             client::build(&src, &args, &mut |p| {
                 let _ = app2.emit("client-progress", p);
             })
@@ -389,9 +467,19 @@ static INSTALLING: AtomicBool = AtomicBool::new(false);
 /// Installs the game from the player's disc image, then points Settings at it. The patches and the
 /// client build follow as for any install.
 #[tauri::command]
-async fn install_from_disc(app: AppHandle, state: State<'_, AppState>, image: String, server: String) -> Result<Status, String> {
+async fn install_from_disc(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    image: String,
+    server: String,
+) -> Result<Status, String> {
     // Comes before sign-in: the client is built for the server picked in the top bar.
-    let server = state.session.lock().unwrap().as_ref().map_or(server, |s| s.server.clone());
+    let server = state
+        .session
+        .lock()
+        .unwrap()
+        .as_ref()
+        .map_or(server, |s| s.server.clone());
     let host = server_named(&state, &server)?.lobby_host;
     if state.update.lock().unwrap().is_some() {
         return Err("wait for the update to finish".into());
@@ -436,7 +524,10 @@ fn cancel_install() {
 
 #[tauri::command]
 async fn client_status(state: State<'_, AppState>) -> Result<client::Status, String> {
-    Ok(client::status(&client::source(), client::fetch_manifest(&state.client).await))
+    Ok(client::status(
+        &client::source(),
+        client::fetch_manifest(&state.client).await,
+    ))
 }
 
 #[tauri::command]
@@ -499,8 +590,25 @@ pub fn run() {
             driver::start(app.handle());
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_status, get_news, save_settings, start_update, cancel_update, sign_in, sign_up, sign_out, play,
-            client_status, install_from_disc, cancel_install, driver::driver_result, platform_info, add_to_steam, launcher_update, install_launcher_update])
+        .invoke_handler(tauri::generate_handler![
+            get_status,
+            get_news,
+            save_settings,
+            start_update,
+            cancel_update,
+            sign_in,
+            sign_up,
+            sign_out,
+            play,
+            client_status,
+            install_from_disc,
+            cancel_install,
+            driver::driver_result,
+            platform_info,
+            add_to_steam,
+            launcher_update,
+            install_launcher_update
+        ])
         .run(tauri::generate_context!())
         .expect("error while running the launcher");
 }

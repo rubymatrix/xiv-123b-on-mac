@@ -25,7 +25,9 @@ pub struct InstallState {
 
 fn read_version(dir: &Path, repo: Repo) -> Option<String> {
     let s = std::fs::read_to_string(dir.join(repo.version_file())).ok()?;
-    let s = s.trim_matches(|c: char| c.is_whitespace() || c == '\0').to_string();
+    let s = s
+        .trim_matches(|c: char| c.is_whitespace() || c == '\0')
+        .to_string();
     (!s.is_empty()).then_some(s)
 }
 
@@ -45,7 +47,14 @@ pub fn needed(manifest: &Manifest, dir: &Path) -> Vec<Patch> {
     manifest
         .patches
         .iter()
-        .filter(|p| p.version.as_str() > if p.repo == Repo::Game { game.as_str() } else { boot.as_str() })
+        .filter(|p| {
+            p.version.as_str()
+                > if p.repo == Repo::Game {
+                    game.as_str()
+                } else {
+                    boot.as_str()
+                }
+        })
         .cloned()
         .collect()
 }
@@ -81,7 +90,11 @@ fn short(p: &Patch) -> String {
 pub async fn run(job: Job) -> Result<(), String> {
     {
         let mut pr = job.progress.lock().unwrap();
-        *pr = Progress { count: job.patches.len(), total_bytes: job.patches.iter().map(|p| p.size).sum(), ..Default::default() };
+        *pr = Progress {
+            count: job.patches.len(),
+            total_bytes: job.patches.iter().map(|p| p.size).sum(),
+            ..Default::default()
+        };
     }
     let (tx, mut rx) = tokio::sync::mpsc::channel::<(Patch, PathBuf)>(1);
 
@@ -129,7 +142,9 @@ pub async fn run(job: Job) -> Result<(), String> {
             let f = file.clone();
             let size = p.size.max(1);
             tokio::task::spawn_blocking(move || {
-                zipatch::apply(&f, &game, &cancel, |n| pr.lock().unwrap().apply_fraction = n as f64 / size as f64)
+                zipatch::apply(&f, &game, &cancel, |n| {
+                    pr.lock().unwrap().apply_fraction = n as f64 / size as f64
+                })
             })
             .await
             .map_err(|e| e.to_string())?
@@ -163,11 +178,18 @@ mod tests {
     use super::*;
 
     fn patch(repo: Repo, version: &str) -> Patch {
-        Patch { repo, version: version.into(), path: format!("{version}.patch"), size: 1, sha256: String::new() }
+        Patch {
+            repo,
+            version: version.into(),
+            path: format!("{version}.patch"),
+            size: 1,
+            sha256: String::new(),
+        }
     }
 
     fn dir(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("xivlauncher-patcher-{name}-{}", std::process::id()));
+        let d =
+            std::env::temp_dir().join(format!("xivlauncher-patcher-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -191,13 +213,20 @@ mod tests {
         let m = Manifest {
             game_version: "2012.09.19.0001".into(),
             boot_version: "2010.09.19.0001".into(),
-            patches: vec![patch(Repo::Game, "2010.09.19.0000"), patch(Repo::Boot, "2010.09.19.0001"), patch(Repo::Game, "2012.09.19.0001")],
+            patches: vec![
+                patch(Repo::Game, "2010.09.19.0000"),
+                patch(Repo::Boot, "2010.09.19.0001"),
+                patch(Repo::Game, "2012.09.19.0001"),
+            ],
             servers: vec![],
         };
         let versions = |ps: Vec<Patch>| ps.into_iter().map(|p| p.version).collect::<Vec<_>>();
         assert_eq!(versions(needed(&m, &d)).len(), 3);
         std::fs::write(d.join("game.ver"), "2010.09.19.0000").unwrap();
-        assert_eq!(versions(needed(&m, &d)), ["2010.09.19.0001", "2012.09.19.0001"]);
+        assert_eq!(
+            versions(needed(&m, &d)),
+            ["2010.09.19.0001", "2012.09.19.0001"]
+        );
         std::fs::write(d.join("boot.ver"), "2010.09.19.0001").unwrap();
         std::fs::write(d.join("game.ver"), "2012.09.19.0001").unwrap();
         assert!(needed(&m, &d).is_empty());

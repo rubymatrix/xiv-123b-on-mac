@@ -23,9 +23,17 @@ fn find_error(location: &str, body: &str) -> Option<String> {
         let raw = location[i + 6..].split('&').next().unwrap_or("");
         return Some(percent_decode(raw));
     }
-    for marker in ["class=errorText>", "class=\"errorText\">", "class=\"errorMessage\">"] {
+    for marker in [
+        "class=errorText>",
+        "class=\"errorText\">",
+        "class=\"errorMessage\">",
+    ] {
         if let Some(i) = body.find(marker) {
-            let msg = body[i + marker.len()..].split('<').next().unwrap_or("").trim();
+            let msg = body[i + marker.len()..]
+                .split('<')
+                .next()
+                .unwrap_or("")
+                .trim();
             if !msg.is_empty() {
                 return Some(msg.to_string());
             }
@@ -40,7 +48,9 @@ fn percent_decode(s: &str) -> String {
     let mut i = 0;
     while i < b.len() {
         if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or(""), 16) {
+            if let Ok(v) =
+                u8::from_str_radix(std::str::from_utf8(&b[i + 1..i + 3]).unwrap_or(""), 16)
+            {
                 out.push(v);
                 i += 3;
                 continue;
@@ -80,13 +90,29 @@ async fn post(url: &str, form: &[(&str, &str)], what: &str) -> Result<String, St
 }
 
 pub async fn sign_in(login_url: &str, user: &str, password: &str) -> Result<String, String> {
-    post(login_url, &[("username", user), ("password", password), ("login", "1")], "Sign-in").await
+    post(
+        login_url,
+        &[("username", user), ("password", password), ("login", "1")],
+        "Sign-in",
+    )
+    .await
 }
 
-pub async fn sign_up(signup_url: &str, user: &str, password: &str, email: &str) -> Result<String, String> {
+pub async fn sign_up(
+    signup_url: &str,
+    user: &str,
+    password: &str,
+    email: &str,
+) -> Result<String, String> {
     post(
         signup_url,
-        &[("username", user), ("password", password), ("repeatPassword", password), ("email", email), ("createUser", "1")],
+        &[
+            ("username", user),
+            ("password", password),
+            ("repeatPassword", password),
+            ("email", email),
+            ("createUser", "1"),
+        ],
         "Account creation",
     )
     .await
@@ -99,14 +125,26 @@ mod tests {
 
     #[test]
     fn finds_the_session() {
-        assert_eq!(find_session(&format!("ffxiv://login_success?sessionId={ID}")).as_deref(), Some(ID));
-        assert_eq!(find_session(&format!("<html><x-sqexauth sid=\"{ID}\" lang=\"en-us\">")).as_deref(), Some(ID));
+        assert_eq!(
+            find_session(&format!("ffxiv://login_success?sessionId={ID}")).as_deref(),
+            Some(ID)
+        );
+        assert_eq!(
+            find_session(&format!("<html><x-sqexauth sid=\"{ID}\" lang=\"en-us\">")).as_deref(),
+            Some(ID)
+        );
         assert_eq!(find_session("sessionId=abc"), None);
     }
 
     #[test]
     fn finds_errors() {
-        assert_eq!(find_error("/login?error=Wrong+password%21", "").as_deref(), Some("Wrong password!"));
-        assert_eq!(find_error("", "<p class=errorText>Bad login</p>").as_deref(), Some("Bad login"));
+        assert_eq!(
+            find_error("/login?error=Wrong+password%21", "").as_deref(),
+            Some("Wrong password!")
+        );
+        assert_eq!(
+            find_error("", "<p class=errorText>Bad login</p>").as_deref(),
+            Some("Bad login")
+        );
     }
 }

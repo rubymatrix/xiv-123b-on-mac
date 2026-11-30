@@ -20,7 +20,14 @@ async fn main() {
         loop {
             tokio::time::sleep(std::time::Duration::from_secs(5)).await;
             let p = p2.lock().unwrap().clone();
-            println!("dl {}/{} MB  applied {}/{} {:?}", p.downloaded_bytes >> 20, p.total_bytes >> 20, p.applied, p.count, p.applying);
+            println!(
+                "dl {}/{} MB  applied {}/{} {:?}",
+                p.downloaded_bytes >> 20,
+                p.total_bytes >> 20,
+                p.applied,
+                p.count,
+                p.applying
+            );
         }
     });
     let t = std::time::Instant::now();
@@ -36,5 +43,9 @@ async fn main() {
     })
     .await;
     ticker.abort();
-    println!("{r:?} in {:.1}s; state {:?}", t.elapsed().as_secs_f64(), patcher::install_state(&game));
+    println!(
+        "{r:?} in {:.1}s; state {:?}",
+        t.elapsed().as_secs_f64(),
+        patcher::install_state(&game)
+    );
 }
