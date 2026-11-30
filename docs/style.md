@@ -2,10 +2,24 @@
 
 C follows the [Linux kernel coding style][kernel]. Python follows the
 [Google Python style guide][google]. The launcher's Rust follows
-`rustfmt`'s defaults. Read both once; this page lists what
+`rustfmt`'s defaults. Read the guides once; this page lists what
 matters most here and where we differ.
 
 `tools/lint.py` checks every change (see [Linting](#linting)).
+
+## Writing
+
+Everything we write is for people: docs, READMEs, comments, commit
+messages, pull requests, help text and error messages.
+
+- Plain English. Short sentences, everyday words. Define a technical
+  term in a few words the first time it appears.
+- Don't over-explain. Say it once, then stop. Skip what the reader
+  already knows or can see.
+- No walls of text. Keep paragraphs to about three sentences. Use a list
+  when there are several points, and a heading when the topic changes.
+- No filler: no "basically", "simply", "note that", "it is important
+  to", and no repeating the point in other words.
 
 [kernel]: https://www.kernel.org/doc/html/latest/process/coding-style.html
 [google]: https://google.github.io/styleguide/pyguide.html
