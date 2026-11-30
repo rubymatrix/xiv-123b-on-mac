@@ -106,7 +106,7 @@ device from your own disc, and none of that is committed.
 ## Credits
 
 The recompiler and much of the platform layer come from
-[XI on Anything](https://github.com/rubymatrix/xi-on-anything), which does the same for FINAL
+[XI on Anything](https://github.com/ff-on-anything/xi-on-anything), which does the same for FINAL
 FANTASY XI. The iOS and Android ports and the Vulkan back end came in as community pull requests.
 
 ## License
