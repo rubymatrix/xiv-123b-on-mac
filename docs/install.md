@@ -52,4 +52,4 @@ Add these after `bash -s --`:
 - **Disc not found**: make sure it is mounted, or pass `--disc /Volumes/<disc name>`.
 - **Patching stops**: check the server is up, then open the app again. It resumes.
 - The build log is at `~/Library/Application Support/FFXIV1_0/source/build/run.log`.
-- Still stuck? Ask on the [XI on Anything Discord](https://discord.gg/4vUKPgyvEp).
+- Still stuck? Ask on the [Discord](https://discord.gg/4vUKPgyvEp).

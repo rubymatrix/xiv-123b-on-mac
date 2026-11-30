@@ -399,9 +399,12 @@ static void sh_WinHttpWorker(Guest *g)
 /* async: queued for the worker (started on first use); sync: done now */
 static void submit(Handle *r, Job *j)
 {
-	/* data already here (or the body's end): done now, as WinHTTP completes such a call before it
-     * returns. ffxivboot reads 1 KB at a time and handles each callback on its next frame
-     * otherwise. */
+	/*
+	 * Data already here (or the body's end): done now, as WinHTTP completes
+	 * such a call before it returns. ffxivboot reads 1 KB at a time;
+	 * queued, each read would wait for its callback until ffxivboot's next
+	 * frame.
+	 */
 	if ((j->kind == API_QUERY_DATA_AVAILABLE || j->kind == API_READ_DATA) &&
 	    (r->buf_len || r->eof || r->remaining == 0)) {
 		run_job(j);

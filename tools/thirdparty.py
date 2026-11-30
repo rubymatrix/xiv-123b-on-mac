@@ -2,10 +2,11 @@
 
   python3 tools/thirdparty.py [sdl3|unshield ...]
 
-Each library's third_party/<name>/manifest.json (written by tools/vendor.py) lists its sources in
-groups with their include folders and flags. This compiles them into build/third_party/<name>.a,
-once: the archive is rebuilt only when the manifest changes. build_posix.py links against the
-archives with flags() and libs(), so a player's Mac needs clang and nothing else.
+Each library's third_party/<name>/manifest.json (written by tools/vendor.py)
+lists its sources in groups, with their include folders and flags. This
+compiles them once into build/third_party/<name>.a, and again only when
+the library changes. build_posix.py links the archives using flags() and
+libs(), so a player's Mac needs clang and nothing else.
 """
 import concurrent.futures
 import hashlib
@@ -41,8 +42,11 @@ def libs(name):
 
 
 def tree_stamp(name):
-    """The newest modification time in third_party/<name>: our own edits to a vendored library (the
-    LuaJIT parser) rebuild it."""
+    """Returns the newest modification time in third_party/<name>, as text.
+
+    Part of the build key, so our own edits to a vendored library (the
+    LuaJIT parser) rebuild it.
+    """
     newest = 0
     for d, _, files in os.walk(os.path.join(ROOT, 'third_party', name)):
         for f in files:

@@ -1,20 +1,27 @@
-/* Win32 dialogs and their controls on AppKit, for the launcher programs (ffxivupdater.exe's
- * progress dialog, ffxivlogin.exe's browser dialog).
+/*
+ * Win32 dialogs and their controls on AppKit, for the launcher programs
+ * (ffxivupdater.exe's progress dialog, ffxivlogin.exe's browser dialog).
  *
- * user32.c serves the game: one SDL window, ANSI messages. The launcher programs instead build
- * dialogs from their DIALOG resources (CreateDialogParamW) and drive child controls with
- * messages: static text, push buttons, progress bars. Here each dialog is an NSWindow and each
- * control an AppKit view, behind HWNDs of their own range. The window calls are taken over
- * (thunk_override) and handed to user32.c's shims when the HWND is not one of ours; messages
- * share user32.c's per-thread queues.
+ * user32.c serves the game: one SDL window, ANSI messages. The launcher
+ * programs instead build dialogs from their DIALOG resources
+ * (CreateDialogParamW) and drive child controls with messages: static
+ * text, push buttons, progress bars.
  *
- * The window procedures follow Win32: a dialog's is DefDlgProc, which calls the program's dialog
- * procedure (DWL_DLGPROC; WTL replaces it with an ATL thunk, which runtime.c runs) and falls back
- * to the default handling; the controls' are built in. All are guest-callable (thunk_for), so
- * GetWindowLong(GWL_WNDPROC) and subclassing work as on Windows.
+ * - Each dialog is an NSWindow and each control an AppKit view, behind
+ *   HWNDs in a range of their own.
+ * - The window calls are taken over (thunk_override). When the HWND is
+ *   not ours, they go to user32.c's shims.
+ * - Messages share user32.c's per-thread queues.
  *
- * AppKit runs on the main thread (SDL's, the host's loop): view work goes there and waits. Guest
- * code never runs on it; clicks and window closes are posted to the owning thread's queue.
+ * The window procedures follow Win32. A dialog's is DefDlgProc. It calls
+ * the program's dialog procedure (DWL_DLGPROC; WTL swaps in an ATL thunk,
+ * which runtime.c runs) and falls back to the default handling. The
+ * controls' procedures are built in. All are guest-callable (thunk_for),
+ * so GetWindowLong(GWL_WNDPROC) and subclassing work as on Windows.
+ *
+ * AppKit runs on the main thread (SDL's, the host's loop), so view work
+ * goes there and waits. Guest code never runs on it. Clicks and window
+ * closes are posted to the owning thread's queue.
  */
 #import <AppKit/AppKit.h>
 #include <SDL3/SDL.h>
@@ -260,8 +267,11 @@ static NSRect label_frame(NSTextField *t, NSRect r, uint32_t ss)
 }
 
 /* the AppKit view for a new window (main thread) */
-/* An Edit menu: AppKit sends Cmd-X/C/V/A/Z to text fields (the login page's) through the main
- * menu's items, and SDL's menu has none (main thread, once) */
+/*
+ * Adds an Edit menu, once, on the main thread. AppKit sends Cmd-X/C/V/A/Z
+ * to text fields (the login page's) through the main menu's items, and
+ * SDL's menu has none.
+ */
 static void add_edit_menu(void)
 {
 	NSMenu *bar = [NSApp mainMenu];
@@ -933,8 +943,11 @@ typedef struct {
 static Prev g_prev[256];
 static int g_nprev;
 
-/* A call for a window that is not ours goes to the shim below; one of ours that is gone fails as
- * on Windows (the program may still call on it after DestroyWindow, inside its own handler). */
+/*
+ * A call for a window that is not ours goes to the shim below. A call for
+ * one of ours that is gone fails, as on Windows. The program may still
+ * call on it after DestroyWindow, inside its own handler.
+ */
 static void forward_n(Guest *g, const char *name, unsigned nargs)
 {
 	uint32_t h = ARG(0);
@@ -1911,8 +1924,11 @@ void ui_register_class(const char *name, uint32_t proc)
 	}
 }
 
-/* The program about to be started (the game, from ffxivlogin) may take the focus: since macOS 14
- * an app only comes to the front when the active one yields to it. */
+/*
+ * Lets the program about to start (the game, from ffxivlogin) take the
+ * focus. Since macOS 14, an app only comes to the front when the active
+ * one yields to it.
+ */
 void ui_yield_activation(const char *bundle_id)
 {
 	NSString *b = [NSString stringWithUTF8String:bundle_id];

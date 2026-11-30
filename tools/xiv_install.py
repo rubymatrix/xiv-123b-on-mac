@@ -1,30 +1,40 @@
 """Install FINAL FANTASY XIV on this Mac from the retail disc, start to finish.
+
   python3 tools/xiv_install.py [--disc <mounted disc>] [--install-dir <folder>] [--no-unpack] [--open]
                                [--server <host>] [--patch-cert <cert.der>] [--account-url <url>]
 
-1. Finds the disc (a mounted volume with ffxivsetup.exe and data/data1.hdr) or takes --disc.
-2. Unpacks it with tools/xiv_unpack.c (InstallShield cabinets, read natively with the vendored
-   libunshield; none of the disc's code runs) into the install folder, laid out as the disc's
-   setup lays it out: the launcher programs at the top, client\\ and data\\ beneath. Default
-   folder: ~/Library/Application Support/FFXIV1_0/FINAL FANTASY XIV. A second run resumes.
-3. Translates and compiles the launcher programs it finds there (ffxivboot, ffxivupdater; the
-   patches bring ffxivlogin and ffxivgame), each with the address map for its build.
-4. Puts "FINAL FANTASY XIV.app" in /Applications (~/Applications if that is not writable; or
-   --app-dir), a launcher that starts the native ffxivboot through tools/xiv_run.py: from there boot checks the version with the server, the updater patches the
-   install up to 1.23b, login signs in and the game starts, each rebuilt here when a patch
-   replaces it.
+1. Finds the disc (a mounted volume with ffxivsetup.exe and data/data1.hdr),
+   or takes --disc.
+2. Unpacks it with tools/xiv_unpack.c into the install folder, laid out as
+   the disc's setup would: the launcher programs at the top, client\\ and
+   data\\ beneath. The InstallShield cabinets are read natively with the
+   vendored libunshield; none of the disc's code runs. Default folder:
+   ~/Library/Application Support/FFXIV1_0/FINAL FANTASY XIV. A second run
+   resumes.
+3. Translates and compiles the launcher programs it finds there
+   (ffxivboot, ffxivupdater), each with the address map for its build. The
+   patches bring ffxivlogin and ffxivgame.
+4. Puts "FINAL FANTASY XIV.app" in /Applications (else ~/Applications, or
+   --app-dir). It starts the native ffxivboot through tools/xiv_run.py.
+   From there boot checks the version with the server, the updater patches
+   the install up to 1.23b, login signs in and the game starts. Each
+   program is rebuilt here when a patch replaces it.
 
---server is the host Square Enix's names go to (default 127.0.0.1); --patch-cert the server's patch
-signing certificate, which ffxivboot checks patch torrents against (default: fetched from the
-server, http://<server>:54996/patch/cert, which meteor-web serves); --account-url the server's login page (meteor-web: http://<host>:8090). The app's launcher
-keeps them.
+The app's launcher keeps these settings:
+- --server: the host Square Enix's names go to (default 127.0.0.1).
+- --patch-cert: the server's patch signing certificate, which ffxivboot
+  checks patch torrents against. Default: fetched from
+  http://<server>:54996/patch/cert, which meteor-web serves.
+- --account-url: the server's login page (meteor-web: http://<host>:8090).
 
---test-env KEY=VALUE (repeatable) adds an environment setting to the launcher: tools/xiv_e2e.sh
-runs an install in folders of its own (XIV_DOCUMENTS) and signs in by script (XIV_WEB_SCRIPT).
+--test-env KEY=VALUE (repeatable) adds an environment setting to the
+launcher. tools/xiv_e2e.sh uses it to run an install in folders of its own
+(XIV_DOCUMENTS) and sign in by script (XIV_WEB_SCRIPT).
 
-It makes .venv with the recompiler's Python packages on its first run. Clang comes from Xcode's
-command line tools; install.sh gets them first when missing. The install is the player's own disc; nothing from it
-is copied into this checkout.
+The first run makes .venv with the recompiler's Python packages. Clang
+comes from Xcode's command line tools; install.sh gets them first when
+missing. The install is the player's own disc; nothing from it is copied
+into this checkout.
 """
 import argparse
 import glob
@@ -47,8 +57,11 @@ PACKAGES = ['capstone>=5,<6', 'pefile>=2023', 'pycryptodome>=3.20']
 
 
 def in_venv():
-    """Run inside .venv (made on the first run): the recompiler needs capstone and pefile, the
-    launch arguments pycryptodome"""
+    """Re-runs this script inside .venv, making it on the first run.
+
+    The recompiler needs capstone and pefile; the launch arguments need
+    pycryptodome.
+    """
     py = os.path.join(VENV, 'bin', 'python3')
     if os.path.realpath(sys.prefix) == os.path.realpath(VENV):
         return
@@ -112,8 +125,9 @@ APP_PLIST = {
     'LSApplicationCategoryType': 'public.app-category.role-playing-games',
     'LSSupportsGameMode': True,
     'NSHighResolutionCapable': True,
-    # the launcher is a script, which macOS may otherwise start under Rosetta: the Python it runs
-    # (and the recompiler's arm64-only libraries) must be native
+    # The launcher is a script, which macOS may start under Rosetta. The
+    # Python it runs, and the recompiler's arm64-only libraries, must be
+    # native.
     'LSArchitecturePriority': ['arm64'],
     'LSRequiresNativeExecution': True,
 }
@@ -137,8 +151,11 @@ def fetch_cert(server):
 
 
 def make_app(app_dir, install, server, cert, account_url, test_env):
-    """The app is a launcher: it starts ffxivboot (xiv_run.py) with the server's settings. The game
-    runs from its own bundle in build/ (build_posix.py), so macOS sees a game when it runs."""
+    """Makes the app: a launcher that starts ffxivboot (xiv_run.py).
+
+    It passes the server's settings. The game runs from its own bundle in
+    build/ (build_posix.py), so macOS sees a game when it runs.
+    """
     APP = os.path.join(app_dir, 'FINAL FANTASY XIV.app')
     macos = os.path.join(APP, 'Contents', 'MacOS')
     os.makedirs(macos, exist_ok=True)

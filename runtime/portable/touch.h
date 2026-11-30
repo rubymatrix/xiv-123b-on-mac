@@ -1,6 +1,8 @@
-/* iOS's touch controls (host/touch.c), drawn over every frame by the Metal back end
- * (gfx9_touch.h): each shape in the window's points; copied, so the caller's array may change
- * after. n 0 for none. From xi-on-anything's gfx.h. */
+/*
+ * iOS touch controls (host/touch.c), drawn over every frame by the Metal
+ * back end (gfx9_touch.h). Each shape is in the window's points. The array
+ * is copied, so the caller may change it afterwards. n 0 for none.
+ */
 #pragma once
 
 enum {

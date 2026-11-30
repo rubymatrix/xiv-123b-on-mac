@@ -1,8 +1,12 @@
-/* The shader translator (runtime/portable/gfx/sm_msl.c) over a folder of D3D9 shaders
- * (tools/debug/extract_shaders.py): each .bin becomes a .metal beside it, which tools/sm_test.sh
- * compiles with Apple's Metal compiler. Prints the translation failures.
+/*
+ * Runs the Metal shader translator (runtime/portable/gfx/sm_msl.c) over a
+ * folder of D3D9 shaders from tools/debug/extract_shaders.py. Each .bin
+ * becomes a .metal beside it, which tools/sm_test.sh compiles with Apple's
+ * Metal compiler. Prints the translation failures.
  *
- *   build/sm_test <folder> [--opts]   (--opts: also each pixel shader with alpha test and shadow samplers)
+ *   build/sm_test <folder> [--opts]
+ *
+ * --opts translates each pixel shader with alpha test and shadow samplers.
  */
 #include <dirent.h>
 #include <stdio.h>

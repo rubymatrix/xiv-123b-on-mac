@@ -1,9 +1,9 @@
 #!/bin/bash
-# Release the launcher: checks the version, tags this commit v<version> and pushes the tag. The tag
-# runs .github/workflows/launcher-release.yml, which builds macOS, Windows and Linux and publishes
-# them as a release of this repository, where installed launchers look for updates. Only launcher
-# builds are full releases here: mark any other release a pre-release, or launchers take it for an
-# update.
+# Releases the launcher: checks the version, tags this commit v<version> and pushes the tag.
+# The tag runs .github/workflows/launcher-release.yml, which builds macOS, Windows and Linux
+# and publishes them as a release of this repository.
+# Installed launchers update from the latest full release, so mark any other release a
+# pre-release.
 #
 #   tools/release.sh       release v<version> from src-tauri/tauri.conf.json
 #

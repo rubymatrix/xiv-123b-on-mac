@@ -14,13 +14,19 @@
 #include <string.h>
 
 #if defined(RT_GUEST_WINDOW)
-/* 64-bit hosts (R3: the Windows x64 target and arm64 macOS): guest memory is a reserved 4 GB
- * window somewhere in the host address space; runtime/portable/gwin.c sets its base. */
+/*
+ * 64-bit hosts (R3: Windows x64 and arm64 macOS) reserve a 4 GB window
+ * for guest memory somewhere in the host address space.
+ * runtime/portable/gwin.c sets its base.
+ */
 extern unsigned char *rt_guest_base;
 #if defined(RT_GUEST_FIXED)
-/* the window is always at RT_GUEST_FIXED (gwin.c places it there): a constant base, so a guest
- * access is one add - not a reload of rt_guest_base after every store (a store through a char*
- * may alias the variable, so the compiler must load it again before each access) */
+/*
+ * gwin.c always places the window at RT_GUEST_FIXED. A constant base
+ * makes each guest access one add. With rt_guest_base the compiler must
+ * reload the base after every store, because a store through a char *
+ * may change it.
+ */
 #define GUEST_PTR(a)                                               \
 	((unsigned char *)(uintptr_t)((uint64_t)(RT_GUEST_FIXED) + \
 				      (uint32_t)(a)))
@@ -124,20 +130,26 @@ typedef struct Guest {
 
 typedef void (*GuestFn)(Guest *);
 
-/* Generated functions take g as restrict: a Guest is never in guest memory, so the guest loads
- * and stores (byte pointers into the guest window) cannot touch it, and the compiler may keep its
- * fields in registers across them (and forward a caller's stores to an inlined callee's loads). */
+/*
+ * Generated functions take g as restrict. A Guest never lives in guest
+ * memory, so guest loads and stores cannot touch it. The compiler may then
+ * keep its fields in registers across them, and forward a caller's stores
+ * to an inlined callee's loads.
+ */
 #if defined(_MSC_VER)
 #define RT_RESTRICT __restrict
 #else
 #define RT_RESTRICT restrict
 #endif
 
-/* Where the game image really is. The translation is made at its preferred base (0x10000000),
- * but inside the retail launcher the viewer's DLLs already occupy that address and Windows relocates
- * FFXiMain. Every address constant the image's relocation table covers is emitted as
- * `constant + RD`; jump-table entries and indirect-call targets are turned back into static
- * addresses before lookup. RD is 0 when the image sits at its preferred base. */
+/*
+ * Where the game image really is. The translation assumes the image's
+ * preferred base; RD is how far Windows moved it (0 when it did not).
+ * - Every address constant in the relocation table is emitted as
+ *   `constant + RD`.
+ * - Jump-table entries and indirect-call targets are turned back into
+ *   static addresses before lookup.
+ */
 extern uint32_t rt_reloc_delta;
 extern uint32_t rt_image_lo, rt_image_hi; /* runtime range of the image */
 #ifdef RT_NO_RELOC /* an image without a relocation table can only sit at its base */
@@ -183,10 +195,12 @@ extern uint32_t rt_image_lo, rt_image_hi; /* runtime range of the image */
 	g->of = (uint8_t)of; \
 	g->df = (uint8_t)df
 
-/* At calls and returns only the registers go to the Guest: compiled x86 code never reads flags
- * across a call or a return (the ABI treats them as clobbered), so the flags each instruction sets
- * stay function-local and the C compiler deletes every one no branch reads. (Tail jumps, hooks and
- * helpers still take REGS_STORE, flags and all.) */
+/*
+ * At calls and returns only the registers go to the Guest. Compiled x86
+ * code never reads flags across a call or return, so flags stay local and
+ * the C compiler drops every one no branch reads. Tail jumps, hooks and
+ * helpers still use REGS_STORE, flags included.
+ */
 #define REGS_STORE_NOFLAGS \
 	g->eax = eax;      \
 	g->ecx = ecx;      \
@@ -223,9 +237,12 @@ extern uint32_t rt_flag_lo, rt_flag_hi;
 void rt_call_indirect(Guest *g, uint32_t target);
 GuestFn rt_lookup_any(uint32_t runtime_addr);
 
-/* An indirect call site's own cache of its last target (most call sites always call the same
- * virtual method): one 64-bit word, the target and the function as a 4-byte aligned offset from
- * rt_lookup_any, read and written whole so threads need no lock. */
+/*
+ * Each indirect call site caches its last target, since most sites always
+ * call the same virtual method. The cache is one 64-bit word: the target
+ * address and the function as a 4-byte aligned offset from rt_lookup_any.
+ * It is read and written whole, so threads need no lock.
+ */
 RT_INLINE void rt_call_ic(Guest *g, uint32_t t, uint64_t *ic)
 {
 	uint64_t e = __atomic_load_n(ic, __ATOMIC_RELAXED);
@@ -261,11 +278,14 @@ void rt_fatal(Guest *g, uint32_t addr, const char *what);
 void rt_cpuid(Guest *g);
 void rt_rdtsc(Guest *g);
 
-/* The guest-wide lock: one guest thread runs
- * translated code at a time. The platform bridge releases it around every native call and takes
- * it on every host->guest entry; a loop that never calls out would starve the other guest threads,
- * so every backward jump is a safepoint that yields when another thread is waiting. The same
- * hand-off is what gives arm64 x86's memory ordering for the guest. */
+/*
+ * The guest-wide lock: one guest thread runs translated code at a time.
+ * - The platform bridge releases it around every native call and takes it
+ *   on every entry from host to guest.
+ * - Every backward jump is a safepoint that yields when another thread
+ *   waits, so a loop that never calls out cannot starve the others.
+ * - The same hand-off gives the guest x86 memory ordering on arm64.
+ */
 extern volatile uint32_t rt_lock_contended;
 void rt_safepoint(void);
 #define RT_SAFEPOINT                    \
@@ -410,13 +430,18 @@ RT_INLINE int64_t fist64(Guest *g, double x)
 	return fist64_cw(g->fcw, x);
 }
 
-/* --- x87 in locals: what the recompiler emits for functions with x87 code (recomp/x86c.py) ------
- * g->st[(g->top + i) & 7] as the stack cannot stay in registers: every guest store goes through a
- * byte pointer that may alias g, so each ST(i) is a reload and an index computation. In these
- * functions ST(i) is the local x87_s<i> instead, always ST(0) first. A push or pop renames them
- * (the compiler's copy propagation makes the rotation free), and a pop moves the old ST(0) to
- * ST(7), as the physical register stack does, so the state written back is exact. g has it at
- * every REGS_STORE and REGS_LOAD, and around the few instructions that take all of it. */
+/*
+ * --- x87 in locals (emitted by recomp/x86c.py for functions with x87 code)
+ *
+ * g->st[] cannot stay in registers: every guest store goes through a byte
+ * pointer that may alias g, so each ST(i) would be a reload. Here ST(i) is
+ * the local x87_s<i> instead, ST(0) first.
+ * - A push or pop renames the locals; the compiler makes that free.
+ * - A pop moves the old ST(0) to ST(7), as the hardware does, so the state
+ *   written back is exact.
+ * - g holds the state at every REGS_STORE and REGS_LOAD, and around the few
+ *   instructions that use all of it.
+ */
 #define X87_DECL                                                               \
 	double x87_s0, x87_s1, x87_s2, x87_s3, x87_s4, x87_s5, x87_s6, x87_s7, \
 		x87_t;                                                         \

@@ -1,13 +1,21 @@
-/* The sign-in screen on iOS (platforms/ios/xivboot_ios.c, before the game starts): the server, the account
- * and its password, in a UIKit form of its own window. Sign In posts the account to the 1.23b login
- * page on the server (signin_core.m: /account/content/ffxivlogin, as ffxivlogin.exe uses it), and the
- * session id in the answer's <x-sqexauth> tag becomes the game's launch argument (xiv_args.c).
+/*
+ * The iOS sign-in screen, shown by platforms/ios/xivboot_ios.c before the
+ * game starts. It is a UIKit form in its own window.
  *
- * The screen asks for the account only; the server (host, or host:port) and the lobby, when it is
- * another host, are in a sheet behind the gear (opened by itself on the first run). Both, and the
- * username, are kept in the app's defaults;
- * the password in the keychain while "Remember password" is on. Runs on the main thread: the window is shown and the run
- * loop turned until a sign-in succeeds; then the window goes and the game makes its own. */
+ * - The screen asks for the account only. The server (host or host:port),
+ *   and the lobby when it is on another host, are in a sheet behind the
+ *   gear. The sheet opens by itself on the first run.
+ * - Sign In posts the account to the server's 1.23b login page
+ *   (signin_core.m: /account/content/ffxivlogin, as ffxivlogin.exe uses
+ *   it). The session id in the answer's <x-sqexauth> tag becomes the
+ *   game's launch argument (xiv_args.c).
+ * - Server, lobby and username are saved in the app's defaults. The
+ *   password goes in the keychain while "Remember password" is on.
+ *
+ * Runs on the main thread: it shows the window and turns the run loop
+ * until a sign-in succeeds. Then the window goes and the game makes its
+ * own.
+ */
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #include <string.h>
@@ -41,7 +49,10 @@ static UILabel *make_label(NSString *text, UIFontTextStyle style,
 	return l;
 }
 
-/* a stack in a scroll view that ends at the keyboard, centred, at most 420 points wide */
+/*
+ * Puts the form in a scroll view that ends at the keyboard, centred and
+ * at most 420 points wide.
+ */
 static void place_form(UIViewController *vc, UIStackView *form, CGFloat top)
 {
 	form.translatesAutoresizingMaskIntoConstraints = NO;
@@ -104,7 +115,7 @@ static NSString *saved(NSString *key)
 		self);
 	self.server.keyboardType = UIKeyboardTypeURL;
 	self.server.text = saved(@"xiv.server");
-	self.lobby = make_field(@"The server's host", NO, self);
+	self.lobby = make_field(@"Same as the server", NO, self);
 	self.lobby.keyboardType = UIKeyboardTypeURL;
 	self.lobby.returnKeyType = UIReturnKeyDone;
 	self.lobby.text = saved(@"xiv.lobby");
@@ -112,7 +123,7 @@ static NSString *saved(NSString *key)
 	UIStackView *form = [[UIStackView alloc] initWithArrangedSubviews:@[
 		make_label(@"SERVER ADDRESS", UIFontTextStyleFootnote, dim),
 		self.server,
-		make_label(@"LOBBY, IF ANOTHER HOST", UIFontTextStyleFootnote,
+		make_label(@"LOBBY HOST, IF DIFFERENT", UIFontTextStyleFootnote,
 			   dim),
 		self.lobby
 	]];
@@ -166,7 +177,7 @@ static NSString *saved(NSString *key)
 	self.view.backgroundColor = UIColor.systemBackgroundColor;
 	NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
 
-	/* the title, the gear at its right */
+	/* the title, with the gear to its right */
 	UILabel *title = make_label(@"FINAL FANTASY XIV 1.23b",
 				    UIFontTextStyleTitle3, UIColor.labelColor);
 	UIButtonConfiguration *gc =
@@ -236,7 +247,7 @@ static NSString *saved(NSString *key)
 - (void)viewDidAppear:(BOOL)animated
 {
 	[super viewDidAppear:animated];
-	if (!saved(@"xiv.server").length) /* the first run: the server first */
+	if (!saved(@"xiv.server").length) /* first run: ask for the server */
 		[self showServer];
 }
 
@@ -312,8 +323,11 @@ static NSString *saved(NSString *key)
 
 @end
 
-/* Shows the form until a sign-in succeeds; the lobby's host and the launch argument come back.
- * Returns 0 if the window could not be made. */
+/*
+ * Shows the form until a sign-in succeeds. Writes the lobby host to
+ * server and the launch argument to arg. Returns 0 when the launch
+ * argument does not fit.
+ */
 int ios_signin(char *server, size_t server_n, char *arg, size_t arg_n)
 {
 	@autoreleasepool {

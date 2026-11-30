@@ -24,8 +24,10 @@ extern const uint32_t rt_image_base, rt_image_timestamp, rt_image_size,
 	rt_image_text_rva, rt_image_text_size, rt_image_packed_rva,
 	rt_image_packed_len, rt_image_oep, rt_image_reloc_rva;
 
-/* Addon code patches (recomp.py --patches): a run of bytes an addon writes over the game's code,
- * and the flag that selects the translated variant with them in place. */
+/*
+ * Addon code patches (recomp.py --patches): bytes an addon writes over the
+ * game's code, and the flag that selects the translation with them applied.
+ */
 typedef struct RtPatch {
 	const char *group;
 	uint32_t addr;
@@ -39,8 +41,10 @@ extern const unsigned rt_patch_count;
 /* The image is at runtime_base: sets the relocation delta and the image range. */
 void rt_set_image(uint32_t runtime_base);
 
-/* A second translated module (recomp.py --module, e.g. FFXi.dll): its table and pinned build in
- * one descriptor, and the variable its translation reads as RD. */
+/*
+ * A second translated module (recomp.py --module): its function table, the
+ * build it was translated from, and the variable its code reads as RD.
+ */
 typedef struct RtModule {
 	const char *name;
 	const RtEntry *table;
@@ -50,16 +54,20 @@ typedef struct RtModule {
 		packed_len, oep, reloc_rva;
 } RtModule;
 
-/* The module is mapped at runtime_base: sets its delta; rt_call_indirect and rt_lookup_any then
- * resolve guest addresses inside it. */
+/*
+ * Registers a module mapped at runtime_base, so rt_call_indirect and
+ * rt_lookup_any resolve addresses inside it.
+ */
 void rt_add_module(const RtModule *m, uint32_t runtime_base);
-/* The translation at a runtime guest address, in FFXiMain or any added module. */
+/* The translation at a runtime guest address, in the image or a module. */
 GuestFn rt_lookup_any(uint32_t runtime_addr);
 
 #include <stdio.h>
 
-/* Diagnostics: everything goes to stderr and, once set, to a log file. The fatal hook runs just
- * before abort (the Windows host shows a message box there). */
+/*
+ * Diagnostics go to stderr and, once set, to a log file. The fatal hook
+ * runs just before abort (the Windows host shows a message box there).
+ */
 void rt_log(const char *fmt, ...);
 void rt_set_log(FILE *f);
 typedef void (*RtFatalHook)(uint32_t addr, const char *what);
@@ -77,10 +85,15 @@ void rt_set_yield(void (*yield)(void));
 typedef int (*RtNativeHandler)(Guest *g, uint32_t target);
 void rt_set_native_handler(RtNativeHandler h);
 
-/* recomp.py --wraps: a host wrapper runs at the wrapped function's entry, where esp holds the return
- * address and the arguments sit above it. rt_arg reads argument n (0-based); rt_return returns for
- * the function without running it (argbytes: what a stdcall callee pops, 0 for cdecl). To run the
- * original, call rt_orig_<name>(g) as is: the stack is still the caller's. */
+/*
+ * recomp.py --wraps: a host wrapper runs at the wrapped function's entry.
+ * esp holds the return address, with the arguments above it.
+ * - rt_arg reads argument n (0-based).
+ * - rt_return returns without running the function. argbytes is what a
+ *   stdcall callee pops, 0 for cdecl.
+ * - To run the original, call rt_orig_<name>(g) unchanged: the stack is
+ *   still the caller's.
+ */
 static inline uint32_t rt_arg(Guest *g, unsigned n)
 {
 	return rd32(g->esp + 4 + 4 * n);

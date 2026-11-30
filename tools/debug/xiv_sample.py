@@ -1,10 +1,12 @@
-"""Report an XIV_SAMPLE profile: the functions the samples fell in, overall and per thread.
+"""Report an XIV_SAMPLE profile: where the samples fell, overall and per thread.
 
-  python3 tools/debug/xiv_sample.py <samples.bin> [--binary build/xivboot] [--top 40] [--skip-seconds 0]
+  python3 tools/debug/xiv_sample.py <samples.bin> --slide 0x... \\
+      [--binary build/xivboot] [--top 40] [--tid N] [--after SECONDS]
 
-Samples are (uint64 pc, uint64 lr, uint32 tid, pad) from runtime/portable/sampler_posix.c. PCs are
-mapped to symbols with `nm -n` (the executable's load slide is found from sampler_start's address, which
-xivboot logs as "[sample] ... sampler_start at 0x...").
+Samples are the 72-byte records runtime/portable/sampler_posix.c writes
+(pc, lr, tid, ms, six return addresses). PCs are mapped to symbols with
+`nm -n`. --slide is the load slide: xivboot logs sampler_start's runtime
+address as "[sample] ... sampler_start at 0x...".
 """
 import argparse
 import bisect
@@ -27,7 +29,11 @@ def symbols(binary):
 
 
 def text_end(binary):
-    """The end of the code section: Mach-O's __text (otool), or an ELF's .text (Android's libmain.so)."""
+    """Returns the end of the code section.
+
+    That is Mach-O's __text (from otool), or an ELF's .text (Android's
+    libmain.so).
+    """
     with open(binary, 'rb') as f:
         head = f.read(64)
         if head[:4] == b'\x7fELF':
@@ -69,7 +75,8 @@ def main():
         if a.tid and tid != a.tid:
             continue
         k = bisect.bisect_right(addrs, pc - a.slide) - 1
-        if pc - a.slide >= end:  # in a system library: named by the nearest caller in ours, [sys]
+        # In a system library: name it [sys] plus the nearest caller in ours.
+        if pc - a.slide >= end:
             fn = '[sys] ?'
             for r in [lr] + fr:
                 if r and 0 < r - a.slide < end:

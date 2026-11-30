@@ -1,23 +1,27 @@
 #!/usr/bin/env python3
 """Create, show or edit FINAL FANTASY XIV 1.23b's config.sys (what ffxivconfig.exe writes).
 
-The file is a flat little-endian struct of 0x2AC bytes (format and every field: decomp/docs/config_sys.md):
+The file is a flat little-endian struct of 0x2AC bytes. The format and every
+field are in decomp/docs/config_sys.md.
 
     +0x00  u32[24]   magic 0x20120419, then 23 settings
     +0x60  wchar[32] Windows font name (used only when use_system_font)
     +0xA0  wchar[262] screenshot directory ("" = default <My Games>\\FINAL FANTASY XIV\\screenshots)
 
-ffxivgame.exe reads it once at start-up (FUN_00405c90, called from FUN_00402b30) from
-"<My Documents>\\My Games\\FINAL FANTASY XIV\\config.sys"; the recompiled client maps My Documents
-to ~/Library/Application Support/FFXIV1_0/Documents, which is the default --path here.
+ffxivgame.exe reads it once at start-up (ConfigSys_read (0x405c90), called
+from App_startup (0x402b30)) from
+"<My Documents>\\My Games\\FINAL FANTASY XIV\\config.sys". The recompiled
+client maps My Documents to ~/Library/Application Support/FFXIV1_0/Documents,
+the default --path here.
 
 Examples:
     xiv_config.py --show
     xiv_config.py --resolution 3440x1440 --fullscreen --msaa 0
     xiv_config.py --set shadow=3 --set 17=0 --show
 
-Edits keep every field it is not asked to change (and any bytes past 0x2AC); a file that would not
-change is not rewritten. Without a file, the game's own built-in defaults are the starting point.
+Edits keep every field not asked to change, and any bytes past 0x2AC. A
+file that would not change is not rewritten. Without a file, the game's own
+defaults are the starting point.
 """
 import argparse
 import os
@@ -35,7 +39,8 @@ SIZE = 0x2AC
 FONT_OFF, FONT_CHARS = 0x60, 32
 SHOT_OFF, SHOT_CHARS = 0xA0, (SIZE - 0xA0) // 2
 
-# (index, name, meaning). Values are what ffxivgame.exe does with each dword (FUN_00402b30).
+# (index, name, meaning). Meanings are what ffxivgame.exe does with each
+# dword (App_startup).
 FIELDS = [
     (0, "magic", "format magic, 0x20120419"),
     (1, "upnp", "UPnP port mapping: 0 automatic, 1 use, 2 do not use"),
@@ -64,7 +69,7 @@ FIELDS = [
 ]
 NAMES = {name: idx for idx, name, _ in FIELDS}
 
-# ffxivgame.exe's own defaults when there is no file (FUN_00405c90 prologue).
+# ffxivgame.exe's own defaults when there is no file (ConfigSys_read).
 GAME_DEFAULTS = [MAGIC, 0, 0xD800, 0, 0, 1280, 720, 7, 4, 0, 1, 2,
                  0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 1]
 
@@ -111,8 +116,9 @@ def load(path):
     d += [0] * (24 - len(d))
     v = list(GAME_DEFAULTS)
     if magic == OLD_MAGIC_A:
-        # FUN_00405c90: [1..6] kept, [7] = {7,9,2,0,4,1}[old 9], [9],[10] = old 7,8, [11..16] = old 10..15,
-        # [18..20] = old 16..18; [8] and [17] keep their defaults
+        # As ConfigSys_read does it: [1..6] kept, [7] = {7,9,2,0,4,1}[old 9],
+        # [9],[10] = old 7,8, [11..16] = old 10..15, [18..20] = old 16..18;
+        # [8] and [17] keep their defaults.
         v[1:7] = d[1:7]
         v[7] = [7, 9, 2, 0, 4, 1][d[9]] if d[9] < 6 else 7
         v[9], v[10] = d[7], d[8]

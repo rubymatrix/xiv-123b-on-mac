@@ -1,6 +1,9 @@
-/* Upscaling off: part of gfx9_metal.m in place of gfx9_upscale.h where the SDK has no MetalFX (the
- * iOS simulator's). The scene's targets stay at the game's size, so there is nothing to track,
- * jitter or upscale; the shaders' render scale is the draw's own. */
+/*
+ * Upscaling off: part of gfx9_metal.m in place of gfx9_upscale.h where the
+ * SDK has no MetalFX (the iOS simulator's). The scene's targets stay at the
+ * game's size, so there is nothing to track, jitter or upscale. The shaders'
+ * render scale is the draw's own.
+ */
 
 static void up_track(G9Tex *t)
 {

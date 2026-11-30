@@ -1,6 +1,10 @@
-/* The client's Lua C++ bindings (the `_name_cpp` methods its event and widget scripts call), as
- * xiv_probe.c watches them: adaptor entry (what the registrar hands the Lua class), class, method.
- * Extracted from the registrars' code (decomp/docs/xivprobe.md); tools/build_posix.py wraps each entry. */
+/*
+ * The client's Lua C++ bindings that xiv_probe.c watches: the `_name_cpp`
+ * methods its event and widget scripts call. Each line is LB(adaptor
+ * entry, class, method). The adaptor entry is what the registrar hands
+ * the Lua class. Extracted from the registrars' code
+ * (decomp/docs/xivprobe.md). tools/build_posix.py wraps each entry.
+ */
 LB(6dbc40, "ActorBaseClass",
    "_callSuperClassFunction") /* registered by 0x72df60 */
 LB(6dbcb0, "ActorBaseClass", "_wait") /* registered by 0x72e0b0 */

@@ -378,10 +378,14 @@ static void sh_OpenThread(Guest *g)
 {
 	RET(0xFFFFFFFEu, 3);
 } /* the current-thread pseudo handle */
-/* The game calls SwitchToThread in a loop while it waits for another thread. On Windows the call gives
- * the core to whoever else is ready; here a yield returns at once when nothing else is runnable, and
- * the loop kept a fast core at 100% (two thirds of the game's main thread in the world on Android,
- * heat the GPU shares). Past a burst of calls a thread sleeps a millisecond instead. */
+/*
+ * The game calls SwitchToThread in a loop while it waits for another
+ * thread. On Windows the call gives the core to whoever else is ready.
+ * Here a yield returns at once when nothing else is runnable, so the loop
+ * would keep a fast core at 100%: on Android, two thirds of the game's
+ * main thread in the world, and heat the GPU shares. Past a burst of
+ * calls a thread sleeps a millisecond instead.
+ */
 static void sh_SwitchToThread(Guest *g)
 {
 	static RT_TLS uint32_t burst;

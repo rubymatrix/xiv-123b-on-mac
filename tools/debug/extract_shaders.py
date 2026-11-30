@@ -2,12 +2,15 @@
 
   python3 tools/debug/extract_shaders.py <file> <out dir> [--min-version 2]
 
-A shader starts with its version token (0xFFFE0000 | major << 8 | minor for a vertex shader,
-0xFFFF... for a pixel shader) and ends at the END token (0x0000FFFF); in between, every
-instruction token carries its length (bits 24-27, shader model 2 and up) and every comment its
-own (bits 16-30), so a walk from the version token either lands on END exactly or the candidate is
-not a shader. Written as <out>/<offset>.<vs|ps>_<major>_<minor>.bin. The output is Square Enix
-code: keep it under build/ (gitignored).
+A shader starts with its version token (0xFFFE0000 | major << 8 | minor
+for a vertex shader, 0xFFFF... for a pixel shader) and ends at the END
+token (0x0000FFFF). In between, each instruction token carries its length
+(bits 24-27, shader model 2 and up) and each comment its own (bits 16-30).
+So a walk from the version token lands exactly on END, or the candidate is
+not a shader.
+
+Writes <out>/<offset>.<vs|ps>_<major>_<minor>.bin. The output is Square
+Enix code: keep it under build/ (gitignored).
 """
 import argparse
 import os
@@ -42,8 +45,11 @@ def walk(data, off):
 
 
 def find(data, min_major=2):
-    """Every valid shader in data: candidates come from a byte search for version tokens (any
-    4-byte alignment relative to the file is checked, as packed data is not aligned)."""
+    """Returns every valid shader in data.
+
+    Candidates come from a byte search for version tokens at any offset,
+    since packed data is not aligned.
+    """
     import re
     out = []
     pat = re.compile(rb'[\x00\x01\xff][\x02\x03][\xfe\xff]\xff')

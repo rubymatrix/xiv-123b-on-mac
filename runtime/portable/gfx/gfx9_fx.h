@@ -1,25 +1,33 @@
-/* Scene effects for the Direct3D 9 back end: part of gfx9_metal.m (included there; it uses that
- * file's device, command buffer and texture internals).
+/*
+ * Scene effects for the Direct3D 9 back end: part of gfx9_metal.m (included
+ * there; it uses that file's device, command buffer and texture internals).
  *
- * The game draws its 3D scene and its own glare into render targets, then copies the finished
- * scene into the back buffer and draws the interface over it. The effects run once a frame, on
- * that finished scene, just before the copy (fx_hook): the interface stays crisp.
+ * The game draws its 3D scene and its own glare into render targets, copies
+ * the finished scene into the back buffer, then draws the interface over it.
+ * The effects run once a frame on that finished scene, just before the copy
+ * (fx_hook), so the interface stays crisp.
  *
- *   - FXAA (after Lottes' 3.11, quality preset 12 in brief);
- *   - bloom: what is over a threshold at a quarter size, blurred at two sizes, added (screen);
- *   - god rays: the sky's bright pixels around the sun, gathered along lines toward the sun's place
- *     on screen. The sun is the game's light: every scene pixel shader has its direction in c187
- *     and colour in c189. The view-projection comes from the vertex constants: most scene shaders
- *     have the world matrix in c0-c3 and world-view-projection in c8-c11 (rows, row vectors), so
- *     VP = W^-1 * WVP; the frame's draws vote, and the commonest wins;
- *   - a grade: saturation, a contrast curve;
- *   - sharpening (contrast-limited unsharp mask: never past the neighbourhood's range, no halos).
- * And for the scene's draws, anisotropic filtering of mipmapped textures (fx_sampler).
+ * - FXAA (after Lottes' 3.11, quality preset 12 in brief).
+ * - Bloom: what is over a threshold at a quarter size, blurred at two sizes,
+ *   added (screen).
+ * - God rays: the sky's bright pixels around the sun, gathered along lines
+ *   toward the sun's place on screen. The sun is the game's light: every
+ *   scene pixel shader has its direction in c187 and colour in c189.
+ * - The view-projection for the rays comes from the vertex constants. Most
+ *   scene shaders have the world matrix in c0-c3 and world-view-projection
+ *   in c8-c11 (rows, row vectors), so VP = W^-1 * WVP. The frame's draws
+ *   vote, and the commonest wins.
+ * - A grade: saturation, a contrast curve.
+ * - Sharpening: a contrast-limited unsharp mask (never past the
+ *   neighbourhood's range, so no halos).
+ * - Anisotropic filtering of mipmapped textures in scene draws (fx_sampler).
  *
- * Settings: XIV_FX_<KEY> in the environment (XIV_FX=0 turns everything off), then while the game
- * runs XIV_FX_FILE (default ~/Library/Caches/FFXIV/fx.txt, written with the defaults on the first
- * run), lines of key = value, read again when it changes. debug: 1 bloom, 2 rays' source, 3 rays,
- * 4 the effects off but the hook's target outlined red (finding the scene). */
+ * Settings: XIV_FX_<KEY> in the environment (XIV_FX=0 turns everything off).
+ * While the game runs, XIV_FX_FILE (default ~/Library/Caches/FFXIV/fx.txt,
+ * written with the defaults on the first run) holds lines of key = value,
+ * read again when it changes. debug: 1 bloom, 2 rays' source, 3 rays, 4 the
+ * effects off but the hook's target outlined red (to find the scene).
+ */
 
 #include <sys/stat.h>
 

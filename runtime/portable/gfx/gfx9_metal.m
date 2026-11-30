@@ -1,21 +1,26 @@
-/* The Direct3D 9 back end on Metal (gfx9.h). Manual reference counting (built without ARC).
+/*
+ * The Direct3D 9 back end on Metal (gfx9.h). Built without ARC: manual
+ * reference counting.
  *
- * Frames: up to FRAMES command buffers in flight; each frame has an upload ring (vertex data the
- * draws copy, index data, texture uploads' staging) that the GPU reads while the next frame
- * records into another. Everything a frame does goes into its one command buffer, in call order:
- * texture uploads and copies end the render pass and encode a blit, so the GPU sees them where
- * the game made them.
- *
- * Render passes begin lazily, at the first draw or clear after the targets change; a clear at the
- * start of a pass that covers the whole target becomes the pass's load action, any other is drawn
- * as a quad.
- *
- * Pipelines are cached by everything Metal bakes into one: the two shaders (each translated per
- * variant: the vertex layout's integer attributes, the outputs the pixel shader reads, alpha test,
- * depth samplers), the vertex layout, the target formats and the blend states.
+ * - Frames: up to FRAMES command buffers in flight. Each frame has an upload
+ *   ring (vertex and index data the draws copy, texture upload staging). The
+ *   GPU reads one ring while the next frame records into another.
+ * - Order: everything a frame does goes into its one command buffer, in call
+ *   order. Texture uploads and copies end the render pass and encode a blit,
+ *   so the GPU sees them where the game made them.
+ * - Render passes begin lazily, at the first draw or clear after the targets
+ *   change. A clear of the whole target at the start of a pass becomes the
+ *   pass's load action. Any other clear is drawn as a quad.
+ * - Pipelines are cached by everything Metal bakes into one: the two shaders
+ *   (each translated per variant: integer attributes, the outputs the pixel
+ *   shader reads, alpha test, depth samplers), the vertex layout, the target
+ *   formats and the blend states.
  */
 #include <TargetConditionals.h>
-/* a drawable's present time and timed presents (XIV_FRAMELOG, XIV_PACE): not in the iOS simulator's SDK */
+/*
+ * A drawable's present time and timed presents (XIV_FRAMELOG, XIV_PACE): not
+ * in the iOS simulator's SDK.
+ */
 #define PRESENT_TIMES (!TARGET_OS_SIMULATOR)
 #if !TARGET_OS_IPHONE
 #import <AppKit/AppKit.h>
@@ -532,10 +537,14 @@ static const char UTIL_MSL[] =
 	"  uint bit = (uint(glyphs[t[ci]]) >> (14 - (cy * 3 + gx))) & 1u;\n"
 	"  return bit ? float4(1.0, 0.95, 0.4, 1.0) : bg; }\n";
 
-/* Full screen over the whole display: while the game is the active app the menu bar and the Dock are
- * hidden (macOS brings them back when another app is active), and the window covers the screen's
- * frame. SDL's full screen leaves the window under the menu bar's strip on displays that keep the
- * menu bar in full screen (3440x1410 of 3440x1440). */
+/*
+ * Full screen over the whole display. While the game is the active app, the
+ * menu bar and the Dock are hidden (macOS brings them back for another app),
+ * and the window covers the screen's frame.
+ *
+ * SDL's own full screen leaves the window below the menu bar's strip on
+ * displays that keep the menu bar in full screen (3440x1410 of 3440x1440).
+ */
 typedef struct CoverArgs {
 	SDL_Window *w;
 	int on;
@@ -1048,14 +1057,17 @@ void g9_shader_destroy(G9Shader *s)
 	free(s);
 }
 
-/* Translated functions by shader content and variant, across shader objects: the game creates the
- * same shaders again as it loads things.
+/*
+ * Translated functions by shader content and variant, across shader objects.
+ * The game creates the same shaders again as it loads things.
  *
- * Background compiles: Metal takes tens of milliseconds for a shader or a pipeline, and the game
- * meets new ones whenever something comes into view (turning the camera in town). A draw of the 3D
- * scene compiles what it needs in the background and is skipped until it is ready (the object
- * appears a frame or so later); every other draw (the interface, copies, effects) waits for its
- * compile, so it is never missing. */
+ * Background compiles: Metal takes tens of milliseconds per shader or
+ * pipeline, and the game meets new ones whenever something comes into view.
+ * - A draw of the 3D scene compiles what it needs in the background and is
+ *   skipped until ready. The object appears a frame or so later.
+ * - Every other draw (interface, copies, effects) waits for its compile, so
+ *   it is never missing.
+ */
 static Cache g_fns;
 static uint32_t g_compiles, g_fn_reuse;
 
@@ -1924,7 +1936,120 @@ static uint32_t g_draw_errors;
 #include "gfx9_upscale_none.h" /* the iOS simulator: no MetalFX */
 #endif
 #include "gfx9_navdraw.h"
-#include "gfx9_hud.h" /* the test plugin's overlay */
+
+/*
+ * The test plugin's on-screen overlay (plugins/xivtest). g9_hud puts an RGBA
+ * image (straight alpha) where the plugin places it, scaled up by whole steps
+ * so its 8x8 text stays sharp, and uploads the image only when it changed.
+ */
+
+static const char HUD_MSL[] =
+	"#include <metal_stdlib>\nusing namespace metal;\n"
+	"struct HO { float4 p [[position]]; float2 uv; };\n"
+	"vertex HO hud_v(uint vid [[vertex_id]], constant float4& r [[buffer(0)]]) {\n"
+	"  float2 c = float2(vid & 1, vid >> 1); HO o;\n"
+	"  o.p = float4(r.x + c.x * r.z, r.y - c.y * r.w, 0, 1); o.uv = c; return o; }\n"
+	"fragment float4 hud_f(HO i [[stage_in]], texture2d<float> t [[texture(0)]]) {\n"
+	"  constexpr sampler s(filter::nearest); return t.sample(s, i.uv); }\n";
+
+static struct {
+	id<MTLRenderPipelineState> pipe;
+	MTLPixelFormat format;
+	id<MTLTexture> tex;
+	int w, h;
+} g_hud;
+
+static int hud_pipe(MTLPixelFormat f)
+{
+	if (g_hud.pipe && g_hud.format == f)
+		return 1;
+	NSError *err = nil;
+	id<MTLLibrary> lib = [g_dev newLibraryWithSource:@(HUD_MSL)
+						 options:nil
+						   error:&err];
+	if (!lib) {
+		rt_log("[hud] shader: %s\n",
+		       err.localizedDescription.UTF8String);
+		return 0;
+	}
+	MTLRenderPipelineDescriptor *d =
+		[[MTLRenderPipelineDescriptor alloc] init];
+	d.vertexFunction = [lib newFunctionWithName:@"hud_v"];
+	d.fragmentFunction = [lib newFunctionWithName:@"hud_f"];
+	d.colorAttachments[0].pixelFormat = f;
+	d.colorAttachments[0].blendingEnabled = YES;
+	d.colorAttachments[0].sourceRGBBlendFactor = MTLBlendFactorSourceAlpha;
+	d.colorAttachments[0].destinationRGBBlendFactor =
+		MTLBlendFactorOneMinusSourceAlpha;
+	d.colorAttachments[0].sourceAlphaBlendFactor = MTLBlendFactorZero;
+	d.colorAttachments[0].destinationAlphaBlendFactor = MTLBlendFactorOne;
+	[g_hud.pipe release];
+	g_hud.pipe = [g_dev newRenderPipelineStateWithDescriptor:d error:&err];
+	[d release];
+	[lib release];
+	g_hud.format = f;
+	if (!g_hud.pipe)
+		rt_log("[hud] pipeline: %s\n",
+		       err.localizedDescription.UTF8String);
+	return g_hud.pipe != nil;
+}
+
+void g9_hud(G9Tex *bb, const uint8_t *rgba, int w, int h, int changed,
+	    void (*place)(int sw, int sh, int w, int h, int *x, int *y,
+			  int *scale))
+{
+	if (!bb || !bb->tex || !rgba || w <= 0 || h <= 0)
+		return;
+	@autoreleasepool {
+		if (!hud_pipe(bb->tex.pixelFormat))
+			return;
+		if (!g_hud.tex || g_hud.w != w || g_hud.h != h) {
+			[g_hud.tex release];
+			MTLTextureDescriptor *td = [MTLTextureDescriptor
+				texture2DDescriptorWithPixelFormat:
+					MTLPixelFormatRGBA8Unorm
+							     width:(NSUInteger)w
+							    height:(NSUInteger)h
+							 mipmapped:NO];
+			g_hud.tex = [g_dev newTextureWithDescriptor:td];
+			g_hud.w = w, g_hud.h = h;
+			changed = 1;
+		}
+		if (changed)
+			[g_hud.tex replaceRegion:MTLRegionMake2D(0, 0,
+								 (NSUInteger)w,
+								 (NSUInteger)h)
+				     mipmapLevel:0
+				       withBytes:rgba
+				     bytesPerRow:(NSUInteger)w * 4];
+		if (g_pending_clear)
+			begin_pass();
+		end_pass();
+
+		float tw = (float)bb->tex.width, th = (float)bb->tex.height;
+		int px = 16, py = 16, ps = 2;
+		if (place)
+			place((int)tw, (int)th, w, h, &px, &py, &ps);
+		float r[4] = { -1.0f + px / tw * 2.0f, 1.0f - py / th * 2.0f,
+			       w * ps / tw * 2.0f, h * ps / th * 2.0f };
+		MTLRenderPassDescriptor *rp =
+			[MTLRenderPassDescriptor renderPassDescriptor];
+		rp.colorAttachments[0].texture = bb->tex;
+		rp.colorAttachments[0].loadAction = MTLLoadActionLoad;
+		rp.colorAttachments[0].storeAction = MTLStoreActionStore;
+		id<MTLRenderCommandEncoder> e =
+			[cmd() renderCommandEncoderWithDescriptor:rp];
+		[e setViewport:(MTLViewport){ 0, 0, tw, th, 0, 1 }];
+		[e setRenderPipelineState:g_hud.pipe];
+		[e setVertexBytes:r length:sizeof r atIndex:0];
+		[e setFragmentTexture:g_hud.tex atIndex:0];
+		[e drawPrimitives:MTLPrimitiveTypeTriangleStrip
+			vertexStart:0
+			vertexCount:4];
+		[e endEncoding];
+		g_targets_changed = 1;
+	}
+}
 #if TARGET_OS_IPHONE
 #include "gfx9_touch.h" /* host/touch.c's controls */
 #endif
@@ -2290,8 +2415,10 @@ void g9_draw(const G9Draw *d)
 				[[MTLRenderPipelineDescriptor new] autorelease];
 			pd.vertexFunction = vf;
 			pd.fragmentFunction = pf;
-			/* the vertex layout, made only for a new pipeline: allocating one each draw was a
-             * tenth of the render thread */
+			/*
+			 * The vertex layout, made only for a new pipeline:
+			 * one per draw costs a tenth of the render thread.
+			 */
 			MTLVertexDescriptor *vd =
 				[MTLVertexDescriptor vertexDescriptor];
 			for (uint32_t r = 0;
@@ -2686,9 +2813,12 @@ static int fps_text(uint32_t *out)
 	return n;
 }
 
-/* XIV_FRAMELOG=1: frame pacing, every 600 frames: the time between presents, and how many of the
- * display's refreshes each frame stayed on screen (Core Animation's presentedTime). A frame rate can
- * be high and still judder when frames alternate between one and two refreshes. */
+/*
+ * XIV_FRAMELOG=1 logs frame pacing every 600 frames: the time between
+ * presents, and how many display refreshes each frame stayed on screen (Core
+ * Animation's presentedTime). A high frame rate still judders when frames
+ * alternate between one and two refreshes.
+ */
 #define FL_N 600
 static int g_framelog = -1;
 static double g_fl_cpu[FL_N], g_fl_shown[FL_N];
@@ -2779,12 +2909,18 @@ static void framelog(id<CAMetalDrawable> drawable)
 	g_fl_ncpu = g_fl_nshown = g_fl_dropped = 0;
 }
 
-/* Pacing (XIV_PACE=1, with vsync; off by default: the game's main thread is the limit, and a frame
- * time near a refresh multiple held it a step lower): every frame stays on screen the same whole
- * number of refreshes k, and the game's frame limiter is told refresh/k (g9_pace_hook). Without it a
- * game at 60 fps on a 100 Hz display shows frames for 2, 2, 1 refreshes: smooth numbers, juddering
- * motion. k goes up when over a tenth of a half second's frames miss their refresh, and is tried one
- * lower after a run with no misses (backing off when that fails again). */
+/*
+ * Pacing (XIV_PACE=1, with vsync): every frame stays on screen the same whole
+ * number of refreshes k, and the game's frame limiter is told refresh/k
+ * (g9_pace_hook). Without it, 60 fps on a 100 Hz display shows frames for 2,
+ * 2, 1 refreshes: smooth numbers, juddering motion.
+ *
+ * - k goes up when over a tenth of a half second's frames miss their refresh.
+ * - k is tried one lower after a run with no misses, backing off when that
+ *   fails again.
+ * - Off by default: the game's main thread is the limit, and a frame time
+ *   near a refresh multiple holds the rate a step lower.
+ */
 void (*g9_pace_hook)(uint32_t fps);
 static int g_pace = -1;
 static double g_refresh;
@@ -2846,8 +2982,11 @@ static void pace_update(void)
 			pace_set(k ? k : 1, "display");
 			probe_at = now + probe_wait;
 		}
-		/* never paced below about 30 fps: a frame time that varies (a town full of people) misses
-         * at any k, and each step down tells the game's limiter to wait longer still */
+		/*
+		 * Never paced below about 30 fps. A frame time that varies
+		 * (a town full of people) misses at any k, and each step down
+		 * tells the game's limiter to wait longer still.
+		 */
 		else if (frames >= 4 && misses * 10 > frames &&
 			 k < (uint32_t)fmax(1.0, floor(hz / 30.0))) {
 			if (probed_from && now - probed_from < 1.5)

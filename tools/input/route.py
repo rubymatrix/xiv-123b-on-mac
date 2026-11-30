@@ -3,17 +3,23 @@
 
     route.py X Y Z [--player NAME] [--from X,Y,Z] [--tol 0.8] [--via | --walkpath]
 
-Asks the running Map Server (admin API, METEOR_ADMIN_URL, default http://127.0.0.1:1990) for a
-walkable path from the player's server position to X,Y,Z on the zone's Detour navmesh
-(Map Server/Navigation/ZoneNavMesh.cs, built with agent radius 0.5: the raw path runs 0.5 from
-every wall it turns round). The path comes back as a point every metre; each point is then
-pushed away from nearby walls (rays on the navmesh in 16 directions, aiming for CLEARANCE metres
-on each side, never more than PUSH_MAX, and only where the moved point stays in line of sight
-of the original), and away from every NPC and object of the zone (and of the merged seamless
-zone) standing near it (NPC_CLEAR): the client collides with them, the navmesh does not have
-them. The same goes for the spots in obstacles.json next to this script: things the client
-collides with that the navmesh lets through (found by `follow` stalling there; its log line names
-the spot). So the walk keeps off the walls and out of the crowd instead of grazing every corner.
+Asks the running Map Server (admin API, METEOR_ADMIN_URL, default
+http://127.0.0.1:1990) for a walkable path from the player's server
+position to X,Y,Z on the zone's Detour navmesh
+(Map Server/Navigation/ZoneNavMesh.cs). The navmesh is built with agent
+radius 0.5, so the raw path runs 0.5 from every wall it turns round.
+
+The path comes back as a point every metre. Each point is then pushed:
+- away from nearby walls: rays on the navmesh in 16 directions, aiming for
+  CLEARANCE metres each side, at most PUSH_MAX, and only while the moved
+  point stays in line of sight of the original;
+- away from every NPC and object of the zone (and of the merged seamless
+  zone) near it (NPC_CLEAR). The client collides with them; the navmesh
+  does not have them;
+- away from the spots in obstacles.json next to this script: things the
+  client collides with that the navmesh lets through. `follow` stalling
+  there finds them; its log line names the spot.
+So the walk keeps off the walls and out of the crowd.
 
 Default output, for a running timeline (recomp/docs/scripted-input.md, `follow`):
 

@@ -1,13 +1,16 @@
-"""Download and build the Android dependencies for ARM64: SDL3 3.4.16 (libSDL3.so and its Java), and
-glslang 16.6.0 with its SPIR-V optimizer (SPIRV-Tools and SPIRV-Headers at the commits its
-known_good.json names) as static libraries for the Vulkan back end. SDL's part is from xi-on-anything's
-android_deps.py.
+"""Download and build the Android dependencies for ARM64.
 
   python3 tools/android_deps.py [--jobs N]
 
-Each source is pinned by SHA-256. SDL is the release third_party/sdl3 vendors for the Mac, and glslang
-the release Homebrew gives the Mac's Vulkan build. Downloads and
-builds stay in the dependency cache (XIV_ANDROID_DEPS, default build/android-deps).
+- SDL3 3.4.16: libSDL3.so and its Java. The same release third_party/sdl3
+  vendors for the Mac. This part comes from xi-on-anything's
+  android_deps.py.
+- glslang 16.6.0 with its SPIR-V optimizer (SPIRV-Tools and SPIRV-Headers
+  at the commits its known_good.json names), as static libraries for the
+  Vulkan back end. The same release Homebrew gives the Mac's Vulkan build.
+
+Each source is pinned by SHA-256. Downloads and builds stay in the
+dependency cache (XIV_ANDROID_DEPS, default build/android-deps).
 """
 import argparse
 import hashlib

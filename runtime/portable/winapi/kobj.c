@@ -28,10 +28,13 @@ static volatile uint32_t
 	g_epoch; /* advanced by every signal; multi-object waiters sleep on it */
 static volatile uint32_t g_epoch_sleepers;
 
-/* A single-object wait sleeps on its object's own word, and a signal wakes only that word's
- * sleepers, and only if there are any: one global wake for every signal woke every waiting thread
- * in the process, hundreds of thousands of times a second in busy scenes (the game's render
- * command queue is a semaphore released once per command). */
+/*
+ * A single-object wait sleeps on its object's own word. A signal wakes
+ * only that word's sleepers, and only if there are any. One global wake
+ * per signal would wake every waiting thread in the process, hundreds of
+ * thousands of times a second in busy scenes: the game's render command
+ * queue is a semaphore released once per command.
+ */
 #define WAIT_WORDS 1024u
 static struct {
 	volatile uint32_t gen, sleepers;
@@ -46,11 +49,15 @@ static void wake_slot(uint32_t ws)
 	__atomic_fetch_add(&g_wait[ws].gen, 1, __ATOMIC_SEQ_CST);
 	if (__atomic_load_n(&g_wait[ws].sleepers, __ATOMIC_SEQ_CST))
 		plat_wake_all32(&g_wait[ws].gen);
-	/* The epoch advances on every signal; only the wake is skipped when nobody sleeps on it. A waiter
-     * reads the epoch, unlocks, spins, then counts itself a sleeper: advancing only when sleepers
-     * were counted lost a signal that landed in that gap, and the waiter slept on an epoch that never
-     * moved again with its object signalled (DQX on a Pixel 6a stuck at "Logging in...", about one
-     * start in three, a semaphore at count 1 with its waiter asleep). */
+	/*
+	 * The epoch advances on every signal; only the wake is skipped when
+	 * nobody sleeps on it. A waiter reads the epoch, unlocks, spins, and
+	 * only then counts itself a sleeper. Advancing only when sleepers are
+	 * counted loses a signal that lands in that gap: the waiter sleeps on
+	 * an epoch that never moves again. Seen as DQX on a Pixel 6a stuck at
+	 * "Logging in..." about one start in three, a semaphore at count 1
+	 * with its waiter asleep.
+	 */
 	__atomic_fetch_add(&g_epoch, 1, __ATOMIC_SEQ_CST);
 	if (__atomic_load_n(&g_epoch_sleepers, __ATOMIC_SEQ_CST))
 		plat_wake_all32(&g_epoch);

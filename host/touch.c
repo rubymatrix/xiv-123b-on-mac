@@ -1,27 +1,40 @@
-/* Touch controls on iOS (docs/platforms/ios-dev.md): a gamepad on the screen, for playing without a controller
- * or a keyboard, and Back everywhere. From xi-on-anything's host/touch.c.
+/*
+ * Touch controls on iOS (docs/platforms/ios-dev.md): a gamepad on the
+ * screen, for playing without a controller or keyboard, and a Back button
+ * everywhere. Taken from xi-on-anything's touch controls.
  *
- * The gamepad is SDL's virtual one: the game sees an Xbox 360 pad like any other (input.c, dinput.c),
- * the first pad config.pad names. Drawn by the Metal back end (gfx9_touch.h, gfx_set_touch_shapes):
- *   - the left stick floats: it starts where the thumb lands in the lower left, and moves the player
- *   - a drag anywhere else on the game turns the camera (the right stick, from where the finger landed);
- *     the right stick's own ring, left of the face buttons, floats as the left's does
- *   - L3 and R3, pressing the sticks in, a pill above each
- *   - the face buttons (PlayStation's shapes, as FFXI's console pads), the D-pad, L1/R1, L2/R2 (the
- *     macro palette), SELECT and START
- *   - a quick tap that is not on a control is a click where it landed, for the game's menus and targets
- * The controls are there from the start: the sign-in screen takes a pad too. Ours is the game's first
- * pad while they are (input_prefer_pad); a real controller or a hardware keyboard in use hides them (the
- * controller is then the game's), and a
- * touch on the screen brings them back.
+ * The gamepad is SDL's virtual one. The game sees an Xbox 360 pad like
+ * any other (input.c, dinput.c), the first pad config.pad names. The
+ * Metal back end draws it (gfx9_touch.h, gfx_set_touch_shapes):
  *
- * Back (Escape) is also iOS's back gesture, a swipe in from the left edge. Escape is let go KEY_MS
- * after it is pressed: the game reads the keyboard's state once a frame, and would miss both in one.
+ * - The left stick floats. It starts where the thumb lands in the lower
+ *   left, and moves the player.
+ * - A drag anywhere else on the game turns the camera (the right stick,
+ *   from where the finger landed). The right stick's own ring, left of
+ *   the face buttons, floats like the left one.
+ * - L3 and R3 (pressing the sticks in): a pill above each stick.
+ * - The face buttons (PlayStation shapes, like FFXI's console pads), the
+ *   D-pad, L1/R1, L2/R2 (the macro palette), SELECT and START.
+ * - A quick tap off the controls is a click where it landed, for the
+ *   game's menus and targets.
  *
- * While the controls are up the mouse SDL makes of touches is dropped (fingers are handled here), and
- * a pointer's (the simulator's from a Mac, an iPad trackpad's) is taken as one more finger. Finger events come on the main thread (an event watch);
- * the controls are laid out and drawn from there and from the game's frame (ios_touch_frame); g_lock
- * keeps the two apart. */
+ * The controls are up from the start, because the sign-in screen takes a
+ * pad too. While they are up, ours is the game's first pad
+ * (input_prefer_pad). A real controller or hardware keyboard in use hides
+ * them, and the controller becomes the game's. A touch on the screen
+ * brings them back.
+ *
+ * Back (Escape) is also iOS's back gesture, a swipe in from the left
+ * edge. Escape is released KEY_MS after it is pressed: the game reads the
+ * keyboard once a frame and would miss both in one frame.
+ *
+ * While the controls are up, the mouse SDL makes from touches is dropped,
+ * because fingers are handled here. A pointer (the simulator's from a
+ * Mac, an iPad trackpad's) counts as one more finger. Finger events come
+ * on the main thread (an event watch). The controls are laid out and
+ * drawn from there and from the game's frame (ios_touch_frame). g_lock
+ * keeps the two apart.
+ */
 #include <math.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -111,9 +124,12 @@ static int g_hidden; /* put away with the toggle */
 static int
 	g_bold; /* high contrast (the toggle's second state; Documents/touch-style.txt) */
 static float g_density = 1.0f; /* the window's pixels a point */
-/* the window's units a point: 1 where SDL measures windows in points (iOS, the Mac); on Android,
- * where it measures them in pixels, the display's scale (about 2.6 on a Pixel 6a). Everything here is
- * in points: what comes from SDL is divided by it, what goes back multiplied. */
+/*
+ * Window units per point. 1 where SDL measures windows in points (iOS,
+ * the Mac). On Android, where it measures in pixels, the display's scale
+ * (about 2.6 on a Pixel 6a). Everything here is in points: values from
+ * SDL are divided by it, values sent back are multiplied.
+ */
 static float g_u = 1.0f;
 static float g_stick_x, g_stick_y; /* the stick's resting place */
 static float g_rstick_x,
@@ -144,9 +160,12 @@ static SDL_JoystickID g_vid;
 static SDL_Joystick *g_pad;
 static int g_down[SDL_GAMEPAD_BUTTON_COUNT];
 
-/* The window the game's input goes to. The game makes several windows, and on iOS each is a window of
- * the screen's size: fingers arrive on whichever is on top (the first), the game listens on its main
- * one, which has the keyboard focus. */
+/*
+ * The window the game's input goes to. The game makes several windows,
+ * and on iOS each is the size of the screen. Fingers arrive on the top
+ * one (the first). The game listens on its main one, which has the
+ * keyboard focus.
+ */
 static SDL_WindowID game_window(SDL_WindowID w)
 {
 	SDL_Window *f = SDL_GetKeyboardFocus();
@@ -273,16 +292,23 @@ static Sint16 axis(float v)
 	return (Sint16)(v < -1.0f ? -32768 : v > 1.0f ? 32767 : v * 32767.0f);
 }
 
-/* A real controller in use: a button pressed or a stick moved past its dead zone on any pad but ours,
- * until the screen is touched again. Connected and lying idle (one a Mac shares with
- * the simulator) it does not hide the controls. */
+/*
+ * Set while a real controller is in use: a button pressed or a stick
+ * moved past its dead zone on any pad but ours. Cleared when the screen
+ * is touched again. A controller that is connected but idle (such as one
+ * a Mac shares with the simulator) does not hide the controls.
+ */
 static SDL_AtomicInt g_pad_used;
 
 static void controller_event(const SDL_Event *e)
 {
 	if (e->type == SDL_EVENT_KEY_DOWN) {
-		/* a hardware keyboard's key (ours, key() and escape(), and the on-screen keyboard's have no
-         * keyboard of their own): keyboard and mouse play, the controls put away like a pad's */
+		/*
+		 * A hardware keyboard's key. Ours (key(), escape()) and the
+		 * on-screen keyboard's have no keyboard id. The player is
+		 * using keyboard and mouse, so put the controls away, as for
+		 * a pad.
+		 */
 		if (!e->key.which || SDL_GetAtomicInt(&g_pad_used))
 			return;
 		fprintf(stderr, "[ios] keyboard in use: %s\n",
@@ -320,10 +346,20 @@ static void add(enum Ctl ctl, int btn, int kind, int sym, const char *label,
 					     x,	  y,   hw,   hh,  g_group };
 }
 
-/* --- the edited layouts: Documents/touch-layout.txt, a line a group moved: "<shape> <group> <dx> <dy>",
- * the move in fractions of the safe area, a layout for each shape of window (a phone's, an iPad's) */
-/* a file of the controls' own: in Documents on iOS (where the Files app shows it), in the app's files folder
- * on Android (there is no Documents folder there, and a layout written to one was lost at every start) */
+/*
+ * --- The edited layouts ---
+ *
+ * Documents/touch-layout.txt has a line per moved group:
+ * "<shape> <group> <dx> <dy>". The move is in fractions of the safe area.
+ * Each window shape (a phone's, an iPad's) has its own layout.
+ */
+
+/*
+ * The path of one of the controls' files. On iOS it is in Documents,
+ * where the Files app shows it. On Android it is in the app's files
+ * folder: there is no Documents folder there, and a layout written to
+ * one is lost at every start.
+ */
 static void own_path(const char *name, char *out, size_t n)
 {
 #if defined(__ANDROID__)
@@ -411,7 +447,7 @@ static void save_layout(void)
 	fclose(f);
 }
 
-/* The controls for the window as it is now; the Back button only, off the game */
+/* Lays out the controls for the window as it is. Off the game, only Back. */
 static void layout(SDL_Window *win, int controls)
 {
 	int w = 0, h = 0, pw = 0;
@@ -449,9 +485,15 @@ static void layout(SDL_Window *win, int controls)
 	    g_editing ? GFX_SYM_UNLOCK : GFX_SYM_LOCK, NULL,
 	    bar ? tx : tx + TOGGLE + 10, bar ? ty + TOGGLE + 10 : ty,
 	    TOGGLE * 0.5f, TOGGLE * 0.5f);
-	/* where each group goes. A phone: the top row along the top, the D-pad upper left, the stick and
-     * the face buttons in the lower corners. A tall screen (an iPad): everything gathered by the thumbs
-     * at its foot, the stick and the face buttons TALL_FOOT of its height up, the rest above them */
+	/*
+	 * Where each group goes:
+	 *
+	 * - Phone: the top row along the top, the D-pad upper left, the
+	 *   stick and the face buttons in the lower corners.
+	 * - Tall screen (an iPad): everything near the thumbs at the
+	 *   bottom. The stick and face buttons sit TALL_FOOT of the height
+	 *   up, and the rest above them.
+	 */
 	float left =
 		sx +
 		(bar ? 0.0f :
@@ -552,8 +594,10 @@ static void layout(SDL_Window *win, int controls)
 	}
 }
 
-/* the group under a point (editing): anywhere in the box around its controls (the D-pad's middle
- * too), or on the stick's resting place */
+/*
+ * The group under a point, while editing: anywhere in the box around its
+ * controls (the D-pad's middle too), or on the stick's resting place.
+ */
 static int group_at(float x, float y)
 {
 	for (int g = G_STICK + 1; g < G_COUNT; ++g) {
@@ -596,8 +640,11 @@ static int stick_zone(float x, float y, int w, int h)
 	return dx * dx + dy * dy <= (STICK * 2.2f) * (STICK * 2.2f);
 }
 
-/* where the right stick floats from: closer around its resting place than the left's (the face buttons
- * are beside it, and the rest of the game is the camera's drag) */
+/*
+ * Where the right stick floats from: a tighter area around its resting
+ * place than the left's. The face buttons are beside it, and the rest of
+ * the game is the camera's drag.
+ */
 static int rstick_zone(float x, float y)
 {
 	float dx = x - g_rstick_x, dy = y - g_rstick_y;
@@ -626,9 +673,12 @@ static void key(SDL_WindowID window, SDL_Scancode sc, int down)
 	SDL_PushEvent(&k);
 }
 
-/* A control's press as the game sees it: buttons and triggers on our pad, a key as the keyboard's. Held
- * at least HOLD_MS: the pad and the keyboard are read once a frame, and a quick tap (a click in the
- * simulator) would go down and up between two reads, seen by neither. */
+/*
+ * A control's press as the game sees it: buttons and triggers on our
+ * pad, keys on the keyboard. Each is held at least HOLD_MS. The pad and
+ * keyboard are read once a frame, so a quick tap (a click in the
+ * simulator) could go down and up between two reads and be missed.
+ */
 enum {
 	HOLD_MS = 80,
 	DPAD_HOLD_MS =
@@ -874,8 +924,11 @@ static int pointer(const SDL_Event *e)
 	return 0;
 }
 
-/* While the controls are up, the mouse is the fingers' here: SDL's of touches dropped, a pointer's
- * taken as a finger; only our own clicks (click()) are the game's */
+/*
+ * While the controls are up, mouse events belong to the fingers here.
+ * SDL's mouse from touches is dropped and a pointer counts as a finger.
+ * Only our own clicks (click()) reach the game.
+ */
 static bool SDLCALL keep_event(void *unused, SDL_Event *e)
 {
 	(void)unused;
@@ -1071,9 +1124,13 @@ static void draw(void)
 	gfx_set_touch_shapes(s, n);
 }
 
-/* The controls as things are now (g_lock held): up while no real controller is in use, ours the game's
- * first pad while they are; laid out for win (none: as they were) and drawn. From the start: the
- * sign-in screen takes a pad's D-pad, its confirm and back buttons, and START. */
+/*
+ * Updates the controls for the current state (g_lock held). They are up
+ * while no real controller is in use, and ours is then the game's first
+ * pad. Lays them out for win (NULL keeps the layout) and draws them. This
+ * runs from the start: the sign-in screen takes a pad's D-pad, its
+ * confirm and back buttons, and START.
+ */
 static void refresh(SDL_Window *win)
 {
 	int show = (!SDL_GetAtomicInt(&g_pad_used) && !g_hidden) || g_editing;
@@ -1096,8 +1153,11 @@ static void refresh(SDL_Window *win)
 	draw();
 }
 
-/* Each frame of the game (host64's present hook): laid out again twice a second (the window may
- * have turned), drawn every frame */
+/*
+ * Called each frame of the game (host64's present hook). Lays out again
+ * twice a second, since the window may have turned, and draws every
+ * frame.
+ */
 void ios_touch_frame(int in_game)
 {
 	static int frames;
@@ -1113,11 +1173,16 @@ void ios_touch_frame(int in_game)
 }
 
 #if defined(__ANDROID__)
-/* Android: SDL delivers touches on Java's UI thread, not the game's SDL thread as on iOS, and an
- * event filter or watch runs under SDL's event lock there. Taking g_lock in one while the SDL thread
- * held it and attached the pad (an event: SDL's event lock) froze both. So here the events are taken
- * where the runtime reads them, on the SDL thread (user32_event_hook), and SDL makes no mouse of
- * touches: the controls' taps are clicks of their own (click()). */
+/*
+ * Android: SDL delivers touches on Java's UI thread, not the game's SDL
+ * thread as on iOS. An event filter or watch runs under SDL's event lock
+ * there. Taking g_lock in one deadlocks when the SDL thread holds it
+ * while attaching the pad, which takes the event lock.
+ *
+ * So on Android the events are taken where the runtime reads them, on the
+ * SDL thread (user32_event_hook). SDL makes no mouse from touches; the
+ * controls' taps send their own clicks (click()).
+ */
 extern int (*user32_event_hook)(const void *sdl_event, int window_w,
 				int window_h); /* user32.c */
 

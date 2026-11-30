@@ -1,34 +1,49 @@
-/* The Direct3D 9 back end on Vulkan 1.1 (gfx9.h): MoltenVK on the Mac, the system driver on Android.
- * It does what gfx9_metal.m does, which is the reference for every behaviour here; the shaders come
- * from sm_glsl.c (sm_glsl.h has the interface) and are compiled to SPIR-V with glslang at run time.
+/*
+ * The Direct3D 9 back end on Vulkan 1.1 (gfx9.h): MoltenVK on the Mac, the
+ * system driver on Android. gfx9_metal.m is the reference for every
+ * behaviour here. Shaders come from sm_glsl.c (interface in sm_glsl.h) and
+ * are compiled to SPIR-V with glslang at run time.
  *
- * Frames: up to FRAMES command buffers in flight, each with a fence, an upload ring (vertex and index
- * data the draws copy, the constants, texture uploads' staging), descriptor pools that are reset when
- * the frame comes round again, and a list of objects to destroy once its fence has passed. Everything
- * a frame does goes into its one command buffer in call order: uploads and copies end the render pass,
- * so the GPU sees them where the game made them. Images rest between uses in one layout (colour
- * images SHADER_READ_ONLY_OPTIMAL, depth DEPTH_STENCIL_READ_ONLY_OPTIMAL), and every transfer and
- * render pass moves them out of it and back with a full barrier: simple, and the order D3D9 promises.
+ * Frames: up to FRAMES command buffers in flight. Each frame has:
+ * - a fence;
+ * - an upload ring (vertex and index data the draws copy, the constants,
+ *   texture upload staging);
+ * - descriptor pools, reset when the frame comes round again;
+ * - a list of objects to destroy once its fence has passed.
  *
- * Render passes begin lazily at the first draw or clear after the targets change; a clear at the
- * start of a pass that covers the whole target becomes the pass's load operation, any other is
- * vkCmdClearAttachments over its rectangles.
+ * Everything a frame does goes into its one command buffer in call order.
+ * Uploads and copies end the render pass, so the GPU sees them where the
+ * game made them. Images rest between uses in one layout (colour:
+ * SHADER_READ_ONLY_OPTIMAL, depth: DEPTH_STENCIL_READ_ONLY_OPTIMAL). Every
+ * transfer and render pass moves them out and back with a full barrier. That
+ * is simple, and it keeps the order D3D9 promises.
  *
- * Pipelines are cached by everything Vulkan bakes into one: the two shaders (each translated per
- * variant, as on Metal), the vertex layout, the target formats, blending, the depth and stencil
- * tests, culling and the fill mode. A draw of the 3D scene compiles what it lacks on worker threads
- * and is skipped until that is ready, every other draw waits for its compile, as on Metal. Compiled
- * SPIR-V is kept on disk by the hash of its GLSL, and the driver's pipeline cache too (XIV_VK_CACHE,
- * by default ~/Library/Caches/FFXIV/vulkan on the Mac).
+ * Render passes begin lazily at the first draw or clear after the targets
+ * change. A clear of the whole target at the start of a pass becomes the
+ * pass's load operation. Any other clear is vkCmdClearAttachments over its
+ * rectangles.
  *
- * The surface: SDL_Vulkan_CreateSurface where SDL is built with Vulkan (Android); on Apple, where the
- * vendored SDL is built without it, MoltenVK's surface on the layer of SDL's Metal view, with the
- * loader linked in (tools/build_posix.py XIV_GFX=vulkan).
+ * Pipelines are cached by everything Vulkan bakes into one: the two shaders
+ * (each translated per variant, as on Metal), the vertex layout, the target
+ * formats, blending, depth and stencil tests, culling and fill mode. As on
+ * Metal, a 3D scene draw compiles what it lacks on worker threads and is
+ * skipped until ready; every other draw waits for its compile. Compiled
+ * SPIR-V is kept on disk by the hash of its GLSL, and so is the driver's
+ * pipeline cache (XIV_VK_CACHE, default ~/Library/Caches/FFXIV/vulkan on the
+ * Mac).
  *
- * Devices without BC sampling (Mali) get DXT1/3/5 and ATI1/2 textures decoded to BGRA8, R8 and RG8
- * when they are uploaded (XIV_VK_NOBC=1 forces that anywhere, to try it). XIV_VK_VALIDATE=1 turns
- * the validation layer on. The Metal back end's extras (the scene effects, upscaling, the navmesh
- * overlay, the FPS counter and frame pacing) are not here.
+ * The surface: SDL_Vulkan_CreateSurface where SDL is built with Vulkan
+ * (Android). On Apple the vendored SDL is built without it, so the surface
+ * is MoltenVK's, on the layer of SDL's Metal view, with the loader linked in
+ * (tools/build_posix.py XIV_GFX=vulkan).
+ *
+ * Other notes:
+ * - Devices without BC sampling (Mali) get DXT1/3/5 and ATI1/2 textures
+ *   decoded to BGRA8, R8 and RG8 on upload. XIV_VK_NOBC=1 forces that
+ *   anywhere.
+ * - XIV_VK_VALIDATE=1 turns the validation layer on.
+ * - The Metal back end's extras are not here: scene effects, upscaling, the
+ *   navmesh overlay, the FPS counter and frame pacing.
  */
 #define _DEFAULT_SOURCE
 #define VK_NO_PROTOTYPES
@@ -434,10 +449,15 @@ static int format_listed(uint32_t f, int use)
 static VkInstance g_inst;
 static VkDevice g_dev;
 static VkQueue g_queue;
-/* The queue and swapchain are used from the render thread and the present thread: g_qlock around
- * every submit, acquire, present and device wait. The present thread (Android by default,
- * XIV_VK_PRESENT_THREAD=0/1): Mali's vkQueuePresentKHR returns only once the GPU has finished the
- * frame, which kept the next frame from being recorded while the GPU drew this one. */
+/*
+ * The render thread and the present thread share the queue and swapchain:
+ * g_qlock guards every submit, acquire, present and device wait.
+ *
+ * The present thread is on by default on Android (XIV_VK_PRESENT_THREAD=0/1).
+ * Mali's vkQueuePresentKHR returns only once the GPU has finished the frame.
+ * Presenting from the render thread would stop it recording the next frame
+ * while the GPU draws this one.
+ */
 static pthread_mutex_t g_qlock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t g_pmx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_pcond = PTHREAD_COND_INITIALIZER;
@@ -453,10 +473,14 @@ static VkPhysicalDeviceProperties g_props;
 static VkPhysicalDeviceFeatures g_feat; /* what was enabled */
 static VkPhysicalDeviceMemoryProperties g_memprops;
 static int g_mirror_once, g_float_controls, g_format_list, g_portability;
-/* Render targets no larger than XIV_VK_NOCOMP (default 128, 0 none) made without the driver's
- * framebuffer compression (Mali's AFBC) where the device has VK_EXT_image_compression_control; with
- * XIV_VK_NOCOMP set and no control, as storage images, which Mali does not compress. The game's many
- * small mip chain passes otherwise pay for the compression each pass. */
+/*
+ * Render targets no larger than XIV_VK_NOCOMP (default 128, 0 none) skip the
+ * driver's framebuffer compression (Mali's AFBC). The game's many small mip
+ * chain passes would otherwise pay for the compression each pass.
+ * - With VK_EXT_image_compression_control: made with compression off.
+ * - Without it, and XIV_VK_NOCOMP set: made as storage images, which Mali
+ *   does not compress.
+ */
 static uint32_t g_nocomp;
 static int g_comp_ctl;
 static uint32_t g_nocomp_made;
@@ -2342,17 +2366,28 @@ typedef struct RPKey {
 	uint8_t ncolor, cload, dload, sload, present, nodstore, sync, pad;
 } RPKey;
 
-/* Passes are numbered as they begin. Everything up to g_synced is finished for what comes after
- * (a pass that waited for all before it, or a full barrier). A pass waits for the GPU's earlier work
- * only when it touches what a pass after g_synced wrote or sampled; else it overlaps them. On a tiler
- * (Mali) a wait between every pass made each of the game's ~40 small passes a frame (its 128x128 mip
- * chains, the bloom) cost about a millisecond. XIV_VK_SYNCALL=1: every pass waits, as before. */
+/*
+ * Passes are numbered as they begin. Everything up to g_synced is finished
+ * for what comes after (a pass that waited for all before it, or a full
+ * barrier). A pass waits for the GPU's earlier work only when it touches what
+ * a pass after g_synced wrote or sampled. Otherwise it overlaps them.
+ *
+ * On a tiler (Mali), a wait between every pass costs about a millisecond for
+ * each of the game's ~40 small passes a frame (128x128 mip chains, bloom).
+ * XIV_VK_SYNCALL=1 makes every pass wait.
+ */
 static int g_need_sync, g_syncall = -1;
 
-/* XIV_VK_EXPERIMENT=<seconds>: that long after the first frame, a mode every 300 frames in turn, for finding what a
- * GPU is short of in the scene's draws (depth-tested, into a pass with depth; the picture is wrong in all but 0):
- * 0 as normal, 1 scissored to one pixel (vertices and tiling only), 2 not drawn (the passes and the draws'
- * binding only), 3 every texture the 1x1 dummy */
+/*
+ * XIV_VK_EXPERIMENT=<seconds> finds what a GPU is short of in the scene's
+ * draws (depth-tested, in a pass with depth). That long after the first
+ * frame, it cycles through these modes, 300 frames each:
+ * 0 as normal;
+ * 1 scissored to one pixel (vertices and tiling only);
+ * 2 not drawn (the passes and the draws' binding only);
+ * 3 every texture the 1x1 dummy.
+ * The picture is wrong in every mode but 0.
+ */
 static int g_exp_mode;
 /* XIV_VK_PASSLOG=<frame>: that frame's passes and what their draws sample, to the log */
 static int g_passlog;
@@ -2423,11 +2458,16 @@ static VkRenderPass render_pass(const RPKey *k)
 		at[n++] = a;
 		sp.pDepthStencilAttachment = &dref;
 	}
-	/* A synced pass (k->sync, or presenting) waits for all the GPU's earlier work: the passes before
-     * it wrote attachments it samples or loads, or sampled what it writes. Its own writes are left to
-     * the next synced pass to wait for. Every graphics stage in the first scope, so that it also chains
-     * after the layout changes that end an unsynced pass (whose implicit dependency ends at the bottom
-     * of the pipe). An unsynced pass has only Vulkan's implicit dependencies: it waits for nothing. */
+	/*
+	 * A synced pass (k->sync, or presenting) waits for all the GPU's
+	 * earlier work: earlier passes wrote attachments it samples or loads,
+	 * or sampled what it writes. The next synced pass waits for its writes.
+	 *
+	 * The first scope holds every graphics stage, so the wait also chains
+	 * after the layout changes that end an unsynced pass (whose implicit
+	 * dependency ends at the bottom of the pipe). An unsynced pass has only
+	 * Vulkan's implicit dependencies: it waits for nothing.
+	 */
 	VkSubpassDependency dep[1] = { { 0 } };
 	const VkPipelineStageFlags frag =
 		VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
@@ -3391,10 +3431,14 @@ static uint32_t ubo_put(uint8_t *last, uint32_t *last_off,
 	return off;
 }
 
-/* --- one-frame trace (XIV_GFXTRACE=<dir>; touch <dir>/req to trace the next frame, write a number to
- * <dir>/scale to fix the render scale), as on Metal but
- * shorter: the 2D A8R8G8B8 render targets the frame samples, at its end, as <dir>/rt_<n>_<w>x<h>.ppm
- * (n in the order the frame first samples them) and their alpha as .pgm; draws.txt a line per draw */
+/*
+ * --- one-frame trace (XIV_GFXTRACE=<dir>) ---
+ * Touch <dir>/req to trace the next frame. Write a number to <dir>/scale to
+ * fix the render scale. Shorter than Metal's trace:
+ * - the 2D A8R8G8B8 render targets the frame samples, at its end, as
+ *   <dir>/rt_<n>_<w>x<h>.ppm (n in the order first sampled), alpha as .pgm;
+ * - draws.txt: a line per draw.
+ */
 static const char *g_trace_dir;
 static FILE *g_trace;
 static uint32_t g_trace_draw, g_trace_nrt;
@@ -3508,11 +3552,15 @@ static void trace_draw(const G9Draw *d, const SmOpts *po, const PipeKey *k)
 	g_trace_draw++;
 }
 
-/* --- XIV_VK_PASSCACHE=log: whether the small passes' draws repeat ------------------------------------------
- * A measurement for a cache of their results: each draw into a target under 256 pixels wide gets a fingerprint
- * of what decides its pixels (shaders, all their constants, the textures it samples and the pass that last
- * wrote each, the samplers, the target and its level, the viewport and states), and every 300 frames the log
- * says how many of a frame's matched the frame before's at the same place. */
+/*
+ * --- XIV_VK_PASSCACHE=log: whether the small passes' draws repeat ---
+ * Measures whether caching their results would pay. Each draw into a target
+ * under 256 pixels wide gets a fingerprint of what decides its pixels:
+ * shaders, all their constants, the textures it samples and the pass that
+ * last wrote each, the samplers, the target and level, viewport and states.
+ * Every 300 frames the log says how many of a frame's draws matched the
+ * frame before's at the same place.
+ */
 #define PC_MAX 512
 static int g_pc = -1;
 static uint64_t g_pc_cur[PC_MAX], g_pc_prev[PC_MAX];
@@ -3898,9 +3946,12 @@ void g9_draw(const G9Draw *d)
 				    want == G9_TEX_3D	? 2 :
 							  0];
 		{
-			/* sampling what a pass since the last sync wrote: this draw's pass has to wait (a pass
-             * already begun is ended, and the next begins synced). Its own target: a feedback loop,
-             * as undefined in D3D9 */
+			/*
+			 * Sampling what a pass since the last sync wrote:
+			 * this draw's pass has to wait. A pass already begun
+			 * is ended, and the next begins synced. Sampling its
+			 * own target is a feedback loop, undefined in D3D9.
+			 */
 			uint32_t cur = g_in_pass ? g_pass_serial :
 						   g_pass_serial + 1;
 			if (t->wmax > g_synced && t->wmax != cur)
@@ -4040,10 +4091,13 @@ static VkSwapchainKHR g_swap;
 static VkFormat g_swap_format;
 static VkExtent2D
 	g_swap_extent; /* the images' size: the panel's own orientation when pre-rotated */
-/* Pre-rotation (Android): the swapchain is made in the panel's orientation with the surface's current
- * transform, and the present pass turns the picture itself (g_rot, a column-major 2x2 on clip space),
- * so the compositor does not rotate every frame on the GPU. g_view_extent is the window's size as the
- * game sees it (landscape). */
+/*
+ * Pre-rotation (Android): the swapchain is made in the panel's orientation
+ * with the surface's current transform. The present pass turns the picture
+ * itself (g_rot, a column-major 2x2 on clip space), so the compositor does
+ * not rotate every frame on the GPU. g_view_extent is the window's size as
+ * the game sees it (landscape).
+ */
 static VkExtent2D g_view_extent;
 static float g_rot[4] = { 1, 0, 0, 1 };
 static uint32_t g_swap_req_w,
@@ -4218,7 +4272,7 @@ static int swap_create(uint32_t w, uint32_t h)
 		 xf == VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR ? 3 :
 								 0;
 	const char *flip = getenv(
-		"XIV_VK_ROTFLIP"); /* the other way round, should a device turn the other way */
+		"XIV_VK_ROTFLIP"); /* for a device that turns the other way */
 	if (flip && strcmp(flip, "0") && (ri == 1 || ri == 3))
 		ri = 4 - ri;
 	memcpy(g_rot, rots[ri], sizeof g_rot);
@@ -4771,12 +4825,18 @@ int g9_init(void *sdl_window, int vsync)
 			g_gipa = (PFN_vkGetInstanceProcAddr)dlsym(
 				h, "vkGetInstanceProcAddr");
 	}
-	/* MoltenVK encodes a command buffer into Metal inside vkQueueSubmit, on the calling thread unless
-     * told to submit from its own (9 ms a frame in a town, on the render thread); nothing here depends
-     * on which */
+	/*
+	 * MoltenVK encodes a command buffer into Metal inside vkQueueSubmit,
+	 * on the calling thread unless told to use its own. On the render
+	 * thread that costs 9 ms a frame in a town. Nothing here depends on
+	 * which thread does it.
+	 */
 	setenv("MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS", "0", 0);
-	/* and binds descriptor sets through Metal argument buffers by default, which cost the GPU 5 ms a
-     * frame in a town (a set of twenty textures per draw) */
+	/*
+	 * MoltenVK binds descriptor sets through Metal argument buffers by
+	 * default. That costs the GPU 5 ms a frame in a town (a set of twenty
+	 * textures per draw).
+	 */
 	setenv("MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS", "0", 0);
 	uint32_t nsdl = 2;
 	static const char *const sdl_ext[] = {
@@ -4921,8 +4981,11 @@ int g9_init(void *sdl_window, int vsync)
 	if (has_ext(dext, ndev, VK_KHR_IMAGE_FORMAT_LIST_EXTENSION_NAME))
 		want[nwant++] = VK_KHR_IMAGE_FORMAT_LIST_EXTENSION_NAME,
 		g_format_list = 1;
-	/* by default where the device has the control: Mali's per-pass cost on the game's 128x128 mip
-     * chains fell about a quarter (0.30 to 0.23 ms a pass on the Pixel 6a) */
+	/*
+	 * On by default where the device has the control. It cuts Mali's cost
+	 * per 128x128 mip chain pass by about a quarter (0.30 to 0.23 ms on
+	 * the Pixel 6a).
+	 */
 	const char *nocomp = getenv("XIV_VK_NOCOMP");
 	g_nocomp = nocomp ? (uint32_t)atoi(nocomp) : 128;
 	VkPhysicalDeviceImageCompressionControlFeaturesEXT ccf = {

@@ -1,25 +1,42 @@
-/* The ground snap of remote actors (mobs, NPCs, other players): CharaActor_groundSnap, slot 0x298,
- * the per-frame position apply of every non-local chara.
+/*
+ * The ground snap of remote actors (mobs, NPCs, other players).
+ * CharaActor_groundSnap, vtable slot 0x298, applies the position of every
+ * non-local chara each frame.
  *
- * Ray start. CharaActor_probeGround casts its ray from 2 above the mover y and the snap takes the first
- * surface it meets going down, either winding. In a low cave a ceiling 1-2 over the floor is that first
- * surface, and the actor climbs onto it and up its slope until the client's 4-yalm rule warps it back.
- * We start the ray 1 above instead (RAY_UP_SHIFT): the mover y is lowered by 1 for the call and put
- * back after; groundSnap reads it only as the ray start (a hit sets y from the hit, a miss keeps last
- * frame's drawn y) and never writes the mover. The server's ClientProbe.RayUp matches. Not for actors
- * whose snap is off for good ((id & 0xE0000000) with chara+0x2af0 bit 3 clear), which take the mover y
- * as their y.
+ * Ray start. CharaActor_probeGround casts its ray from 2 above the mover
+ * y. The snap takes the first surface it meets going down, facing either
+ * way. In a low cave, a ceiling 1-2 above the floor is that first
+ * surface. The actor then climbs onto it and up its slope until the
+ * client's 4-yalm rule warps it back.
  *
- * Snap log (XIV_SNAPLOG=<file>): one line per snap of each logged actor, also wrapping
- * RaptureActor_setPosition (the position the snap writes):
+ * So we start the ray 1 above instead (RAY_UP_SHIFT):
  *
- *   epoch_ms id mover=(x,y,z) target=(x,y,z) drawn=(x,y,z) dy=drawn.y-mover.y [JUMP prev_y]
+ * - The mover y is lowered by 1 for the call and put back after.
+ * - groundSnap reads it only as the ray start and never writes the mover.
+ *   A hit sets y from the hit; a miss keeps last frame's drawn y.
+ * - The server's ClientProbe.RayUp matches.
+ * - Actors whose snap is off for good ((id & 0xE0000000) with
+ *   chara+0x2af0 bit 3 clear) take the mover y as their y, so they are
+ *   left alone.
  *
- * epoch_ms is the wall clock (the server's METEOR_SHADOWLOG uses it too, so the two line up). mover is
- * the position the snap probes from (unshifted), target the last 0xCF hop (mover+0x50), drawn what
- * RaptureActor_setPosition got. JUMP marks a drawn y more than 0.5 off the
- * previous frame's. XIV_SNAPLOG_IDS=4410015B,4410015C limits it to those actor ids; default every
- * 0x4xxxxxxx actor (battle npcs). See client/docs/npc_movement_client.md for the snap rules. */
+ * Snap log (XIV_SNAPLOG=<file>). One line per snap of each logged actor.
+ * It also wraps RaptureActor_setPosition, which gets the position the
+ * snap writes:
+ *
+ *   epoch_ms id mover=(x,y,z) target=(x,y,z) drawn=(x,y,z)
+ *   dy=drawn.y-mover.y [JUMP prev_y]
+ *
+ * - epoch_ms: wall clock. The server's METEOR_SHADOWLOG uses it too, so
+ *   the two logs line up.
+ * - mover: the position the snap probes from, unshifted.
+ * - target: the last 0xCF hop (mover+0x50).
+ * - drawn: what RaptureActor_setPosition got.
+ * - JUMP: drawn y is more than 0.5 off the previous frame's.
+ *
+ * XIV_SNAPLOG_IDS=4410015B,4410015C logs only those actor ids. The
+ * default is every 0x4xxxxxxx actor (battle NPCs). The snap rules are in
+ * client/docs/npc_movement_client.md.
+ */
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>

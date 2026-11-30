@@ -1,10 +1,18 @@
-/* xivprobe: a localhost JSON endpoint into the running client for automated tests (XIV_PROBE=<port>).
+/*
+ * xivprobe: a localhost JSON endpoint into the running client, for
+ * automated tests (XIV_PROBE=<port>). See decomp/docs/xivprobe.md.
  *
- * Observe: every call the client's Lua scripts make into the engine's C++ bindings (the `_name_cpp`
- * methods: log lines, widgets, talk text, menus, cutscenes, targeting; xiv_probe_binds.h), the game
- * messages on the world connection (event start/update/end, RunEventFunction, game messages, zone
- * changes), and the local player's position and target. Act: lines for the scripted-input autopilot
- * (autoinput.c), e.g. face + target + interact an actor by id. See decomp/docs/xivprobe.md.
+ * It observes:
+ *
+ * - every call the client's Lua scripts make into the engine's C++
+ *   bindings (the `_name_cpp` methods for log lines, widgets, talk text,
+ *   menus, cutscenes and targeting; xiv_probe_binds.h);
+ * - the game messages on the world connection (event start, update and
+ *   end, RunEventFunction, game messages, zone changes);
+ * - the local player's position and target.
+ *
+ * It acts by sending lines to the scripted-input autopilot (autoinput.c),
+ * for example to face, target and interact with an actor by id.
  *
  *   GET  /state                      snapshot: player, zone, event, message, cutscene, loading, fatal
  *   GET  /events?since=N&wait=MS&type=lua,net,input,log,state&limit=N
@@ -12,7 +20,8 @@
  *   POST /trace?lua=default|all|none|+name,-name   choose the bindings that make events
  *   POST /act?op=...                 see act() below
  *
- * Off unless XIV_PROBE is set; binds 127.0.0.1 only. */
+ * Off unless XIV_PROBE is set. Binds 127.0.0.1 only.
+ */
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <errno.h>
@@ -153,8 +162,11 @@ static uint32_t r32z(uint32_t va)
 	r32(va, &v);
 	return v;
 }
-/* a NUL-terminated guest string that looks like text (no control bytes but tab/newline and the
- * client's text-macro introducer 0x02..0x03); its length, or -1 */
+/*
+ * Copies a NUL-terminated guest string that looks like text and returns
+ * its length, or -1. Text has no control bytes except tab, newline and
+ * the client's text-macro introducers 0x02..0x03.
+ */
 static int gstr(uint32_t va, char *out, int cap)
 {
 	if (!ok_va(va, 1))
@@ -341,12 +353,20 @@ static void state_json(Sb *s)
 	pthread_mutex_unlock(&g_mu);
 }
 
-/* --- Lua bindings -------------------------------------------------------------------------------
- * Each binding's adaptor is called as f(ctx) (cdecl/thiscall, ctx = first stack argument). The Lua
- * arguments: v = [[ctx+0x10]+4]; v+4 .. v+8 is a vector of 16-byte values, the type tag a byte at
- * +0xc and the payload at +8: 0 integer, 3 string (payload -> the engine string), 4 object
- * (payload -> the C++ object). Established from the adaptors and value getters (FUN_005819a0,
- * FUN_0071ce70, FUN_0071bb80); see decomp/docs/xivprobe.md. */
+/*
+ * --- Lua bindings ---
+ *
+ * Each binding's adaptor is called as f(ctx), cdecl/thiscall, with ctx
+ * the first stack argument. The Lua arguments:
+ *
+ * - v = [[ctx+0x10]+4]. v+4 .. v+8 is a vector of 16-byte values.
+ * - Each value has a type tag byte at +0xc and its payload at +8.
+ * - Types: 0 integer, 3 string (payload -> the engine string), 4 object
+ *   (payload -> the C++ object).
+ *
+ * Worked out from the adaptors and value getters (FUN_005819a0,
+ * FUN_0071ce70, FUN_0071bb80); see decomp/docs/xivprobe.md.
+ */
 enum {
 #define LB(a, c, n) LBI_##a,
 #include "xiv_probe_binds.h"
@@ -518,8 +538,11 @@ static int engine_str(uint32_t obj, char *buf, int cap)
 	return gstr(p, buf, cap);
 }
 
-/* One Lua value as JSON: 16 bytes, payload in word 0, type in the low byte of word 3:
- * 0 integer, 3 string (-> engine string), 4 C++ object, 6 nil. *str gets a string value. */
+/*
+ * One Lua value as JSON. A value is 16 bytes: payload in word 0, type in
+ * the low byte of word 3. Types: 0 integer, 3 string (-> engine string),
+ * 4 C++ object, 6 nil. A string value is also copied to *str.
+ */
 static void put_val(Sb *s, uint32_t v, char *str, int strcap)
 {
 	uint32_t w[4] = { 0 };
@@ -549,11 +572,20 @@ static void put_val(Sb *s, uint32_t v, char *str, int strcap)
 			  w[2], w[3]);
 }
 
-/* --- the client's own fast paths, run on a guest thread (from a binding wrapper) --------------
- * advance: what the message window's accept does (FUN_00575900 -> FUN_006dca80): DesktopWidget+0x79 = 1,
- *   which the AppendMessageResumeChecker (check FUN_00713a20) waits for after _appendMessagePool.
- * skip: what the CutScene _skip binding does (FUN_006e1970): CutScene+0xc1 = 1, then the cutscene
- *   player's stop with mode 3 (FUN_00563c40) on [[0x01356e10]+0x4c8], while it plays (+0x98 == 1). */
+/*
+ * --- The client's own fast paths ---
+ *
+ * These run on a guest thread, from a binding wrapper.
+ *
+ * - advance: does what the message window's accept does (FUN_00575900 ->
+ *   FUN_006dca80). It sets DesktopWidget+0x79 = 1, which the
+ *   AppendMessageResumeChecker (check FUN_00713a20) waits for after
+ *   _appendMessagePool.
+ * - skip: does what the CutScene _skip binding does (FUN_006e1970). It
+ *   sets CutScene+0xc1 = 1, then calls the cutscene player's stop with
+ *   mode 3 (FUN_00563c40) on [[0x01356e10]+0x4c8], while it plays
+ *   (+0x98 == 1).
+ */
 #define ACTOR_MGR 0x01356e10u
 
 static uint32_t cut_player(void)
@@ -1104,7 +1136,10 @@ void xiv_probe_frame(void)
 }
 
 /* --- acting: lines for the autopilot ------------------------------------------------------------- */
-/* line: an autopilot command, run now; "+MS cmd" runs it MS after the previous line */
+/*
+ * Runs an autopilot command line now. "+MS cmd" runs it MS after the
+ * previous line.
+ */
 static int script_line(const char *line)
 {
 	FILE *f = fopen(g_script, "a");
@@ -1176,7 +1211,10 @@ static void act(const char *q, Sb *out)
 			ok = script_line(line);
 		}
 	} else if (!strcmp(op, "advance")) {
-		/* a message waiting: accept it the way the message window does; otherwise press Return */
+		/*
+		 * Accept a waiting message the way the message window does.
+		 * Otherwise press Return.
+		 */
 		if (S.msg_wait)
 			g_want_advance = 1,
 			sb_put(out, "\"how\":\"message\",", 18);
@@ -1253,7 +1291,10 @@ static void act(const char *q, Sb *out)
 			ok = script_line(line);
 		}
 	} else if (!strcmp(op, "skip_cutscene")) {
-		/* the CutScene _skip binding's effect, as soon as a cutscene plays (within `wait` ms, default 30000) */
+		/*
+		 * Do what the CutScene _skip binding does, as soon as a
+		 * cutscene plays (within `wait` ms, default 30000).
+		 */
 		int ms = qarg(q, "wait", v, sizeof v) ? atoi(v) : 30000;
 		g_skip_deadline = rt_monotonic_ns() + (uint64_t)ms * 1000000ull;
 		g_want_skip = 1;

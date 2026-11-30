@@ -1,15 +1,20 @@
-/* Navmesh debug overlay, the drawing (navdraw.h): part of gfx9_metal.m, included after gfx9_fx.h
- * and gfx9_upscale.h (it uses the device, the scene's depth and the scene effects' view-projection
- * vote).
+/*
+ * Navmesh debug overlay, the drawing (navdraw.h): part of gfx9_metal.m,
+ * included after gfx9_fx.h and gfx9_upscale.h. It uses the device, the
+ * scene's depth and the scene effects' view-projection vote.
  *
- * g9_overlay runs once a frame, when the game presents, before the back buffer is shot or shown: a
- * pass over the back buffer draws the zone's navmesh as translucent faces, then its edges and
- * off-mesh links as screen-space quads, for each zone navdraw_frame gives (the region's other zones
- * first, faded: less alpha, less colour). No depth buffer is attached: each fragment reads the
- * scene's depth (fx_note_draw's, this frame's) and is dropped when the scene is nearer. Both
- * depths are compared as view distances (the projection's z = A w + B, from its rows), so the
- * bias is in metres at any distance. Nothing runs, and nothing is noted per draw, while the overlay
- * is off. */
+ * g9_overlay runs once a frame when the game presents, before the back
+ * buffer is shot or shown. One pass over the back buffer draws, for each zone
+ * navdraw_frame gives (the region's other zones first, faded):
+ * - the navmesh as translucent faces;
+ * - its edges and off-mesh links as screen-space quads.
+ *
+ * No depth buffer is attached. Each fragment reads the scene's depth
+ * (fx_note_draw's, this frame's) and is dropped when the scene is nearer.
+ * Both depths are compared as view distances (the projection's z = A w + B,
+ * from its rows), so the bias is in metres at any distance. While the
+ * overlay is off, nothing runs and nothing is noted per draw.
+ */
 
 #include "navdraw.h"
 
@@ -66,11 +71,16 @@ static struct {
 	int warned_cam, warned_depth;
 } g_nd;
 
-/* The scene effects' view-projection vote (fx_note_draw: VP = W^-1 * WVP, row vectors), as rows.
- * The game draws its scene in two depth phases on one depth buffer, each after a depth clear: the
- * distant one (near plane about 50 m) and the near one (about 0.25 m). The depth left at present is
- * the near phase's, so the camera is the vote with the nearest near plane (z = A w + B is 0 at
- * w = -B / A), not simply the commonest. */
+/*
+ * The scene effects' view-projection vote (fx_note_draw: VP = W^-1 * WVP,
+ * row vectors), as rows.
+ *
+ * The game draws its scene in two depth phases on one depth buffer, each
+ * after a depth clear: distant (near plane about 50 m), then near (about
+ * 0.25 m). The depth left at present is the near phase's. So the camera is
+ * the vote with the nearest near plane (z = A w + B is 0 at w = -B / A), not
+ * the commonest.
+ */
 static int nd_camera_vote(float m[16])
 {
 	XVote *best = NULL;

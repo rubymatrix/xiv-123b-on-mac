@@ -1,9 +1,13 @@
-/* The Dock icon of a running program: its exe's own icon, from the image's resources.
+/*
+ * Sets the Dock icon of a running program to its exe's own icon, read
+ * from the image's resources.
  *
- * The native programs are plain binaries (the game runs from build/FINAL FANTASY XIV.app, the
- * launcher programs from build/bin), so macOS would show a generic icon. A Windows exe carries its
- * icon as an RT_GROUP_ICON (a directory of sizes) and one RT_ICON per size; put back together they
- * are a .ico file, which NSImage reads. The icon comes from the player's own exe, at run time.
+ * The native programs are plain binaries (the game runs from
+ * build/FINAL FANTASY XIV.app, the launcher programs from build/bin), so
+ * macOS would show a generic icon. A Windows exe stores its icon as an
+ * RT_GROUP_ICON (a directory of sizes) plus one RT_ICON per size. Put
+ * back together, they make a .ico file, which NSImage reads. The icon
+ * comes from the player's own exe at run time.
  */
 #include <TargetConditionals.h>
 #if TARGET_OS_IPHONE
@@ -25,8 +29,10 @@ void app_icon_from_image(uint32_t base)
 #define RT_ICON 3
 #define RT_GROUP_ICON 14
 
-/* the offset (from the resource root) an entry of a resource directory leads to, by id; the first
- * entry when id is 0; ~0 when there is none */
+/*
+ * The offset, from the resource root, that a resource directory's entry
+ * for id leads to. id 0 takes the first entry. ~0 when there is none.
+ */
 static uint32_t res_find(uint32_t root, uint32_t dir, uint32_t id)
 {
 	uint32_t n = (uint32_t)rd16(dir + 12) + rd16(dir + 14);

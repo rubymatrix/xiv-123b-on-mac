@@ -40,7 +40,6 @@ publish/      the news published beside the patches; upload-news.sh, upload-patc
 tools/        release.sh (tags a release); linux/ (the AppImage build and its Docker image);
               driver.py (drives a debug launcher's window: src-tauri/src/driver.rs)
 tests/e2e/    end-to-end tests through the real window (tests/e2e/README.md)
-.github/      workflows/release.yml (builds and publishes a release)
 ```
 
 ## Installing from a disc image
@@ -48,10 +47,10 @@ tests/e2e/    end-to-end tests through the real window (tests/e2e/README.md)
 With no install yet, the player chooses or drops their own disc image: a `.7z` dump, an `.iso`,
 or a `.bin`/`.cue`. The launcher (`src-tauri/src/disc.rs`) never downloads the game. It:
 
-1. checks the file against the known good hashes in `KNOWN` (size, then MD5). A size no reference
-   has is the wrong file; a matching size with another MD5 is a damaged one. Each entry names its
-   source. Only the `.7z` archive has a reference so far; an `.iso` or `.bin` with no reference is
-   checked by its contents in step 3;
+1. checks the file against the known good hashes in `KNOWN` (size, then MD5). An unknown size
+   means the wrong file; a known size with another MD5 means a damaged one. Each entry names its
+   source. Only the `.7z` archive has a reference so far. An `.iso` or `.bin` with none is checked
+   by its contents in step 3;
 2. unpacks a `.7z` (pure Rust, no 7-Zip needed) to the launcher's cache folder;
 3. reads the image's ISO 9660 file system into a folder (2048-byte sectors, or raw 2352-byte
    MODE1/MODE2 ones from a `.bin`) and checks it holds `ffxivsetup.exe` and `data/data1.hdr`;
@@ -89,7 +88,7 @@ Commands below run from `launcher/`. Needs Rust and the Tauri CLI (`cargo instal
 ```sh
 cd src-tauri
 cargo tauri dev     # run it
-cargo build         # just compile
+cargo build         # compile only
 cargo test
 ```
 
@@ -125,13 +124,13 @@ tools/release.sh
 
 It tags the commit `v<version>` and pushes the tag. `.github/workflows/launcher-release.yml` then
 builds macOS (Apple silicon), Windows and Linux and publishes them as a release of this repository:
-the Mac zip, the
-Windows installer, the Linux AppImage, and what Tauri's updater reads (`latest.json`, signed with
-the updater key). Installed launchers update themselves from it. Only a tag runs the workflow.
+the Mac zip, the Windows installer, the Linux AppImage, and what Tauri's updater reads
+(`latest.json`, signed with the updater key). Installed launchers update themselves from it. Only
+a tag runs the workflow.
 
-The workflow needs two secrets in this repository: `TAURI_SIGNING_PRIVATE_KEY` /
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (the updater key, from `cargo tauri signer generate`; put its
-public half in `plugins.updater.pubkey` in `tauri.conf.json`). Without the key no update can be
-published that installed launchers accept: keep a copy safe.
+The workflow needs two secrets in this repository, `TAURI_SIGNING_PRIVATE_KEY` and
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: the updater key from `cargo tauri signer generate` and its
+password. Its public half goes in `plugins.updater.pubkey` in `tauri.conf.json`. Keep a copy of the key safe: without
+it, installed launchers accept no update.
 
 Any other release here must be a pre-release, or launchers take it for an update.

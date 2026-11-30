@@ -1,21 +1,29 @@
-/* Dev login: from start-up straight into the world, no title, lobby menus or character select.
+/*
+ * Dev login: from start-up straight into the world, with no title, lobby
+ * menus or character select.
  *
- * XIV_DIRECT_LOGIN=<character id> turns it on; unset, nothing here runs. The client still has the
- * developers' ticket login (NetworkModule's "net_debug_*" config, a lobby request 0x1F5 that
- * answers with the World address), but nothing calls it in retail. This supplies the call:
+ * XIV_DIRECT_LOGIN=<character id> turns it on. When it is unset, nothing
+ * here runs. The client still has the developers' ticket login
+ * (NetworkModule's "net_debug_*" config: lobby request 0x1F5, answered
+ * with the World address). Nothing calls it in retail, so we do:
  *
- *   - NetworkModule's constructor: before it copies its config category, point the lobby at
- *     XIV_LOBBY_HOST:XIV_LOBBY_PORT, the ticket at the character id, the world name at
- *     XIV_WORLD_NAME and the lobby-less fallback at XIV_FRONT_HOST:XIV_FRONT_PORT (World), with few
- *     retries so a lobby that does not answer falls back to World quickly;
- *   - NetworkModule's session login (the retail lobby login the title starts): skipped, since it
- *     first resets the network module and would cancel ours;
- *   - NetworkModule::Update: on its first tick (logo phase) start the ticket login; when it has
- *     opened the World connection, change straight to PhaseGame, skipping whatever start-up
- *     phase (logos, title) is showing. PhaseGame itself is passive: World's packets build the
- *     world, as after character select.
+ * - NetworkModule's constructor: before it copies its config category,
+ *   point the lobby at XIV_LOBBY_HOST:XIV_LOBBY_PORT, the ticket at the
+ *   character id, the world name at XIV_WORLD_NAME, and the fallback
+ *   without a lobby at XIV_FRONT_HOST:XIV_FRONT_PORT (World). Retries are
+ *   few, so a lobby that does not answer falls back to World quickly.
+ * - NetworkModule's session login (the retail lobby login the title
+ *   starts): skipped. It first resets the network module, which would
+ *   cancel ours.
+ * - NetworkModule::Update: on its first tick (logo phase), start the
+ *   ticket login. Once it has opened the World connection, change
+ *   straight to PhaseGame, skipping any start-up phase on screen (logos,
+ *   title). PhaseGame itself is passive: World's packets build the world,
+ *   as after character select.
  *
- * Decomp notes: decomp/docs/lobby_protocol.md, "Patching the ticket login in recomp". */
+ * Decomp notes: decomp/docs/lobby_protocol.md, "Patching the ticket login
+ * in recomp".
+ */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -117,8 +125,11 @@ static void w_net_ctor(Guest *g)
 	rt_orig_net_ctor(g);
 }
 
-/* The title's start-up commands begin the retail lobby login, which first tears down any
- * connection in progress (ours). Report it started and leave ours be. */
+/*
+ * The title's start-up commands begin the retail lobby login, which first
+ * tears down any connection in progress (ours). Report it as started and
+ * leave ours alone.
+ */
 static void w_net_session_login(Guest *g)
 {
 	LOG("title's lobby login skipped\n");
@@ -128,12 +139,17 @@ static void w_net_session_login(Guest *g)
 static void w_net_tick(Guest *g)
 {
 	uint32_t nm = g->ecx;
-	/* the phase manager hangs off MainModule's element-owner base (MainModule + 0x10), which is
-     * what phases hold as their "main" */
+	/*
+	 * The phase manager hangs off MainModule's element-owner base
+	 * (MainModule + 0x10). Phases hold that base as their "main".
+	 */
 	uint32_t main_ = rd32(nm + 8),
 		 ctl = main_ ? rd32(main_ + 0x10 + 0x4bc) : 0;
 	uint64_t now = rt_monotonic_ns();
-	/* started, then reset before reaching World (state back to 0 with no request): again */
+	/*
+	 * Started, then reset before reaching World (state back to 0 with no
+	 * request): start again.
+	 */
 	if (S.stage == 1 && rd32(nm + 0x250) == 0 && !rd32(nm + 0x23c) &&
 	    !rd32(nm + 0x234)) {
 		LOG("network module was reset: starting again\n");

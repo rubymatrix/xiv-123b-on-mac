@@ -1,6 +1,4 @@
 <!--
-Thanks for the pull request! A few notes before you write it up.
-
 Write for the person reviewing this tomorrow. They know the codebase but
 not your session. Keep it short: most PRs need a few lines per section,
 not paragraphs. Delete these comments and any section that does not apply.

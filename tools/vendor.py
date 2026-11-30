@@ -2,12 +2,17 @@
 
   python3 tools/vendor.py [sdl3|sdl3-ios ...]
 
-For the maintainer, not the player: needs cmake and network. For each library it downloads the
-pinned release (checked against its SHA-256), configures it once with cmake to learn the exact
-sources and compiler flags, compiles it with clang to find every header those sources include,
-and copies only those files, with the license, to third_party/<name>/. The flags are written to
-third_party/<name>/manifest.json, which tools/thirdparty.py builds from with plain clang: no cmake,
-no Homebrew, no pkg-config on the player's machine.
+For the maintainer, not the player: it needs cmake and the network. For
+each library it:
+
+1. Downloads the pinned release and checks its SHA-256.
+2. Configures it once with cmake to learn the exact sources and flags.
+3. Compiles it with clang to find every header those sources include.
+4. Copies only those files, with the license, to third_party/<name>/, and
+   writes the flags to third_party/<name>/manifest.json.
+
+tools/thirdparty.py builds from the manifest with plain clang, so the
+player's machine needs no cmake, Homebrew or pkg-config.
 
 To move to a new release, change its version, url and sha256 in LIBS and run this again.
 """
@@ -43,9 +48,10 @@ LIBS = {
                        'AudioToolbox', 'AVFoundation', 'Foundation', 'GameController', 'Metal', 'QuartzCore'],
         'weak_frameworks': ['UniformTypeIdentifiers', 'CoreHaptics'],
     },
-    # the same release for iPhone (tools/build_ios.py): UIKit + Metal view, CoreAudio, GameController, and
-    # virtual joysticks (the touch controls' gamepad, host/touch.c).
-    # One tree serves the device and the simulator; TARGET_OS_SIMULATOR picks at compile time.
+    # The same release for iPhone (tools/build_ios.py): UIKit + Metal view,
+    # CoreAudio, GameController, and virtual joysticks (the touch controls'
+    # gamepad, host/touch.c). One tree serves the device and the simulator;
+    # TARGET_OS_SIMULATOR picks at compile time.
     'sdl3-ios': {
         'version': '3.4.16',
         'url': 'https://github.com/libsdl-org/SDL/releases/download/release-3.4.16/SDL3-3.4.16.tar.gz',

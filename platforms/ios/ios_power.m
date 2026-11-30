@@ -1,8 +1,15 @@
-/* The frame cap on iOS from the phone's state (platforms/ios/xivboot_ios.c, every 2 s on the main thread):
- * 30 a second while it is hot (thermal state serious or critical, until it is back to fair or
- * nominal), in Low Power Mode, or on battery; else 60. XIV_FPSCAP in run.args fixes the cap instead
- * (xivboot_ios.c does not call this then); XIV_BATTERY_FPS and XIV_HOT_FPS choose the lower caps
- * (0: no lower cap for that). */
+/*
+ * The iOS frame cap, picked from the phone's state. xivboot_ios.c calls
+ * this every 2 s on the main thread.
+ *
+ * - 30 fps while the phone is hot, in Low Power Mode, or on battery.
+ *   "Hot" starts at thermal state serious and lasts until it is back to
+ *   fair or nominal.
+ * - 60 fps otherwise.
+ *
+ * XIV_FPSCAP in run.args sets a fixed cap, and then this is not called.
+ * XIV_HOT_FPS and XIV_BATTERY_FPS set the lower caps; 0 turns one off.
+ */
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #include <stdlib.h>

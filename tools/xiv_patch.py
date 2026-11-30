@@ -1,11 +1,13 @@
-"""Apply FINAL FANTASY XIV 1.x patch files (ZiPatch, D<version>.patch) to an install, without the
-game's own updater.
+"""Apply FINAL FANTASY XIV 1.x patch files (ZiPatch, D<version>.patch).
+
   python3 tools/xiv_patch.py <install folder> <boot|game> <patch file or folder>... [--check]
 
-For servers whose patch service the native ffxivboot cannot use (it downloads only signed
-torrents): fetch the .patch files over HTTP however the server offers them, then apply them here.
-Patches at or below the install's boot.ver or game.ver are skipped; the rest are applied in
-version order, and the .ver file is written after each one, so a second run resumes.
+This replaces the game's own updater for servers whose patch service the
+native ffxivboot cannot use (it downloads only signed torrents). Fetch the
+.patch files over HTTP however the server offers them, then apply them
+here. Patches at or below the install's boot.ver or game.ver are skipped.
+The rest are applied in version order, writing the .ver file after each,
+so a second run resumes.
 
 The format, as the files have it (all integers big-endian):
   the 12-byte magic 91 'ZIPATCH' 0d 0a 1a 0a, then chunks: u32 size, 4-byte type, body, u32 crc.
@@ -16,10 +18,11 @@ The format, as the files have it (all integers big-endian):
               u32 mode ('A' add, 'M' modify, 'D' delete, in the top byte), 20-byte SHA-1 of the file
               before, 20-byte SHA-1 after, u32 compression ('Z' zlib or 'N' none, top byte),
               u32 data size, u32 size before, u32 size after, data.
-Each block that has data holds the whole file after it, not a difference. The blocks before the
-last record the versions the file went through; the last one says what the file becomes. A file
-is replaced only when its current SHA-1 is one the entry starts from (or it is already the result),
-and the result is checked against the entry's SHA-1 before it goes in place.
+A block with data holds the whole file after it, not a difference. The
+blocks before the last record the versions the file went through; the last
+says what it becomes. A file is replaced only when its current SHA-1 is one
+the entry starts from, or already the result. The new file is checked
+against the entry's SHA-1 before it goes in place.
 
 --check reads and verifies every block of the patches without writing anything.
 """

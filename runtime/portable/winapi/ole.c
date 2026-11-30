@@ -197,13 +197,20 @@ static void sh_CoSetProxyBlanket(Guest *g)
 	RET(S_OK, 8);
 }
 
-/* --- WMI: just enough for Microsoft's IsXInputDevice ----------------------------------------------------
- * With XInput on, FFXiMain asks WMI which PnP devices are XInput devices (a DeviceID with "IG_"),
- * reads their VID_ and PID_, and leaves any DirectInput device whose guidProduct.Data1 is
- * MAKELONG(VID, PID) to XInput. Without an answer the Xbox controller stayed a DirectInput device,
- * read with the XInput button layout. Here root\cimv2's Win32_PNPEntity has one entry per gamepad,
- * an Xbox 360 controller (VID 045E, PID 028E): the product GUID dinput.c reports for every pad. The
- * objects are never freed; the game asks once per device enumeration. */
+/*
+ * --- WMI: what Microsoft's IsXInputDevice needs ---
+ *
+ * With XInput on, FFXiMain asks WMI which PnP devices are XInput devices
+ * (a DeviceID with "IG_"), reads their VID_ and PID_, and leaves any
+ * DirectInput device whose guidProduct.Data1 is MAKELONG(VID, PID) to
+ * XInput. Without an answer the Xbox controller stays a DirectInput
+ * device, read with the XInput button layout.
+ *
+ * Here root\cimv2's Win32_PNPEntity has one entry per gamepad: an Xbox
+ * 360 controller (VID 045E, PID 028E), the product GUID dinput.c reports
+ * for every pad. The objects are never freed; the game asks once per
+ * device enumeration.
+ */
 #define WBEM_S_FALSE 1u
 #define WBEM_E_NOT_FOUND 0x80041002u
 static uint32_t g_vtbl_locator, g_vtbl_services, g_vtbl_enum, g_vtbl_object;

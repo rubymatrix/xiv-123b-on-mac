@@ -866,10 +866,14 @@ static void sh_QueryPerformanceFrequency(Guest *g)
 	RET(1, 1);
 }
 
-/* A frame clock: QueryPerformanceCounter called from one place (a game's frame-delta read) moves
- * in whole display refreshes, staying within half of one of the real clock. Motion is integrated
- * over the delta, and a frame is on screen a whole number of refreshes: a delta measured on the CPU
- * between frames the display shows evenly moved things unevenly. */
+/*
+ * A frame clock: QueryPerformanceCounter called from one place (a game's
+ * frame-delta read) moves in whole display refreshes, staying within half
+ * a refresh of the real clock. The game moves things by the delta, and a
+ * frame stays on screen a whole number of refreshes. A delta measured on
+ * the CPU would move things unevenly between frames the display shows
+ * evenly.
+ */
 static uint32_t g_qpc_at;
 static uint64_t (*g_qpc_quantum)(void);
 

@@ -1,23 +1,33 @@
-/* SSE / SSE2 guest state and lane operations, for generated code (recomp/x86c.py "SSE").
+/*
+ * SSE / SSE2 guest state and lane operations, for generated code
+ * (recomp/x86c.py "SSE").
  *
- * The eight XMM registers live in Guest (g->xmm[i], an X128 union of lanes) with MXCSR beside
- * them. Generated code copies the source operand into a temporary first (`X128 S = ...`), so a
- * helper never sees its destination and source alias, and calls one helper per instruction.
+ * The eight XMM registers live in Guest (g->xmm[i], an X128 union of
+ * lanes) with MXCSR beside them. Generated code calls one helper per
+ * instruction. It copies the source operand into a temporary first
+ * (`X128 S = ...`), so a helper's source and destination never alias.
  * Each helper is a few lane operations that clang lowers to NEON.
  *
  * Semantics follow the Intel SDM where a game can tell the difference:
- *   - MINxx/MAXxx return the second (source) operand when either is NaN or both are zero;
- *   - CMPxx predicates 0-7 produce all-ones / all-zero lane masks, unordered as the SDM says;
- *   - float -> integer conversions that overflow, or see NaN, give the "integer indefinite"
- *     value (0x80000000 / 0x8000000000000000);
- *   - rounding of non-truncating conversions follows MXCSR.RC.
- * MXCSR.RC and FTZ/DAZ reach the host instead (sse_mxcsr_apply, run by LDMXCSR): the host's
- * floating-point control register is per thread like MXCSR, so every float operation of the
- * translation then rounds as the guest asked. arm64 FPCR.FZ flushes inputs and outputs, so FTZ
- * and DAZ map onto it together. Not modelled: exception flags and masks (MXCSR reads back as
- * written), and the reduced precision of RCPxx/RSQRTxx (results are exact, within their spec).
- * The x87 translation shares the host rounding mode, so x87 arithmetic run while the guest has
- * MXCSR.RC away from nearest rounds the SSE way; x87 conversions keep their own (frnd_cw).
+ * - MINxx/MAXxx return the second (source) operand when either is NaN or
+ *   both are zero.
+ * - CMPxx predicates 0-7 give all-ones / all-zero lane masks, with
+ *   unordered handled as the SDM says.
+ * - Float to integer conversions that overflow or see NaN give the
+ *   "integer indefinite" value (0x80000000 / 0x8000000000000000).
+ * - Non-truncating conversions round by MXCSR.RC.
+ *
+ * MXCSR.RC and FTZ/DAZ go to the host's floating-point control register
+ * (sse_mxcsr_apply, run by LDMXCSR). That register is per thread like
+ * MXCSR, so every float operation rounds as the guest asked. arm64 FPCR.FZ
+ * flushes inputs and outputs, so FTZ and DAZ map onto it together.
+ *
+ * Not modelled: exception flags and masks (MXCSR reads back as written),
+ * and the reduced precision of RCPxx/RSQRTxx (results are exact).
+ *
+ * x87 code shares the host rounding mode. While MXCSR.RC is away from
+ * nearest, x87 arithmetic rounds the SSE way; x87 conversions keep their
+ * own rounding (frnd_cw).
  */
 #pragma once
 
@@ -199,8 +209,11 @@ SSE_INLINE void x_sqrtsd(X128 *d, const X128 *s)
 {
 	d->d[0] = sqrt(s->d[0]);
 }
-/* RCP/RSQRT: the hardware approximations treat a denormal input as a zero of its sign and flush a
- * denormal result to zero (the results themselves are exact here, within the 1.5 * 2^-12 spec). */
+/*
+ * RCP/RSQRT: the hardware treats a denormal input as a zero of its sign
+ * and flushes a denormal result to zero. The results here are exact, which
+ * is within the 1.5 * 2^-12 spec.
+ */
 SSE_INLINE float sse_daz(float x)
 {
 	return fabsf(x) < 1.17549435e-38f ? copysignf(0.0f, x) : x;
@@ -299,8 +312,11 @@ SSE_INLINE void x_cmpsd(X128 *d, const X128 *s, unsigned p)
 	d->u64[0] = fcmp_pred(d->d[0], s->d[0], p) ? ~0ull : 0ull;
 }
 
-/* COMISS/UCOMISS/COMISD/UCOMISD write ZF PF CF (unordered: all three) and clear OF SF AF; the
- * generated code takes the result as `SSE_COMI(a, b)` into its flag locals. */
+/*
+ * COMISS/UCOMISS/COMISD/UCOMISD set ZF PF CF (all three when unordered)
+ * and clear OF SF AF. Generated code reads `SSE_COMI(a, b)` into its flag
+ * locals.
+ */
 #define SSE_COMI(a, b)                          \
 	do {                                    \
 		double ca_ = (a), cb_ = (b);    \
@@ -625,8 +641,11 @@ SSE_INLINE void x_punpckhqdq(X128 *d, const X128 *s)
 	x_unpckhpd(d, s);
 }
 
-/* Shifts by an XMM/m128 count (low 64 bits) or an immediate; counts past the width clear (logical)
- * or fill with the sign (arithmetic). */
+/*
+ * Shifts by an XMM/m128 count (low 64 bits) or an immediate. A count past
+ * the width clears the lane (logical) or fills it with the sign
+ * (arithmetic).
+ */
 SSE_INLINE void x_psllw(X128 *d, uint64_t c)
 {
 	for (int k = 0; k < 8; k++)

@@ -1,13 +1,18 @@
-/* USER32 and WINMM for 64-bit hosts (R3.1), on SDL3 (decided 2026-09-24: SDL3 for window, input
- * and audio). What FFXiMain uses, from the R3.0 boundary trace: one window class and one window
- * (a WS_POPUP "FFXiClass" window sized to the game's resolution), a PeekMessage/Dispatch loop with
- * MsgWaitForMultipleObjects, posted and thread messages, the keyboard state, cursors, a
- * low-level keyboard hook, and its own resources through LoadStringA.
+/*
+ * USER32 and WINMM for 64-bit hosts (R3.1), on SDL3. What FFXiMain uses,
+ * from the R3.0 boundary trace:
+ *  - one window class and one window (a WS_POPUP "FFXiClass" window sized
+ *    to the game's resolution);
+ *  - a PeekMessage/Dispatch loop with MsgWaitForMultipleObjects;
+ *  - posted and thread messages, the keyboard state, cursors, a low-level
+ *    keyboard hook;
+ *  - its own resources through LoadStringA.
  *
  * The window is an SDL window; SDL's events become the Win32 messages the game's window procedure
  * expects. SDL's video and event calls stay on the thread that created the window (macOS requires
  * the main thread, which is where GameStart runs FFXiMain's window code). Messages posted from
- * other guest threads go through a per-thread queue. */
+ * other guest threads go through a per-thread queue.
+ */
 #include <SDL3/SDL.h>
 #include "sdl_main.h" /* window calls on the main thread (FINAL FANTASY XIV makes them on its render thread) */
 #include <stdio.h>
@@ -166,12 +171,21 @@ static float ui_squeeze_y(const Wnd *w)
 	return s < 1.0f ? s : 1.0f;
 }
 
-/* The game takes one mouse position for its interface and its 3D world alike. Over the interface
- * (where d3d8.c drew it last frame: user32_ui_hit) the cursor's client x goes to the game as the x
- * the game drew there before its draws were squeezed toward the middle, so its hit tests line up;
- * over the world it goes as it is, so picking and the target arrow do. A press keeps its mode until
- * the buttons are up (dragging a window out over the world); so does a press the addon overlay took,
- * raw, as the overlay is drawn. The game's own cursor is drawn to match (user32_mouse_given). */
+/*
+ * The game takes one mouse position for its interface and its 3D world
+ * alike.
+ *  - Over the interface (where d3d8.c drew it last frame: user32_ui_hit),
+ *    the cursor's client x goes to the game as the x the game drew there
+ *    before its draws were squeezed toward the middle, so its hit tests
+ *    line up.
+ *  - Over the world it goes as it is, so picking and the target arrow
+ *    line up.
+ *  - A press keeps its mode until the buttons are up (dragging a window
+ *    out over the world). So does a press the addon overlay took: raw, as
+ *    the overlay is drawn.
+ *
+ * The game's own cursor is drawn to match (user32_mouse_given).
+ */
 int (*user32_ui_hit)(float fx, float fy);
 static int g_mouse_raw = 1, g_mouse_held;
 
@@ -2490,9 +2504,12 @@ static void sh_DrawTextW(Guest *g)
 }
 
 /* --- IMM32: the US client with no IME: a context that is never open ----------------------------------------- */
-/* A text field of the game's took or lost the keyboard (xiv_misc.c: ImmAssociateContext with a
- * context, or with none). On iOS and Android the screen keyboard comes up for it and goes away after; on the Mac
- * text input stays on, as it always was. */
+/*
+ * A text field of the game's took or lost the keyboard (xiv_misc.c:
+ * ImmAssociateContext with a context, or with none). On iOS and Android
+ * the screen keyboard comes up for it and goes away after. On the Mac
+ * text input stays on.
+ */
 void user32_text_field(uint32_t hwnd, int on)
 {
 #if XIV_TOUCH_OS

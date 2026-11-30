@@ -1,12 +1,16 @@
-/* The graphics back end under the Direct3D 9 front end (d3d9.c): Metal on macOS (gfx9_metal.m).
+/*
+ * The graphics back end under the Direct3D 9 front end (d3d9.c). Back ends:
+ * Metal (gfx9_metal.m), Vulkan (gfx9_vulkan.c) and none (gfx9_null.c).
  *
- * d3d9.c keeps every D3D9 semantic - COM objects, device state, what a lock returns - and hands
- * this layer resolved work: textures to create and fill, the render targets, clears, and draws
- * with everything a draw reads (shaders, vertex layout, buffers, constants, textures, samplers and
- * the render states that shape the pipeline). Shaders are D3D9 bytecode; the back end translates
- * them (sm_msl.c) per pipeline variant and caches the result.
+ * d3d9.c keeps every D3D9 rule: COM objects, device state, what a lock
+ * returns. It hands this layer resolved work: textures to create and fill,
+ * render targets, clears, and draws with everything they read (shaders,
+ * vertex layout, buffers, constants, textures, samplers, render states).
  *
- * Formats are D3DFORMAT values, vertex element types D3DDECLTYPE, states D3D9's own enums. */
+ * Shaders arrive as D3D9 bytecode. The back end translates them (sm_msl.c,
+ * sm_glsl.c) per pipeline variant and caches the result. Formats are
+ * D3DFORMAT values, vertex element types D3DDECLTYPE, states D3D9's enums.
+ */
 #pragma once
 
 #include <stdint.h>
@@ -31,7 +35,7 @@ enum { G9_USE_SAMPLE, G9_USE_RT, G9_USE_DEPTH };
 
 /* --- device ------------------------------------------------------------------------------------ */
 
-/* Brings Metal up on an SDL window. 0 on failure. */
+/* Brings the GPU up on an SDL window. 0 on failure. */
 int g9_init(void *sdl_window, int vsync);
 /* The window's drawable size changed (Reset). */
 void g9_resize(uint32_t w, uint32_t h);
@@ -155,16 +159,22 @@ typedef struct G9Draw {
 void g9_draw(const G9Draw *d);
 /* The frame is done: the back buffer goes to the window. */
 void g9_present(G9Tex *backbuffer);
-/* Debug overlays over the finished frame (the navmesh: navdraw.h), before it is shot or presented. */
+/*
+ * Debug overlays over the finished frame (the navmesh: navdraw.h), before it
+ * is shot or presented.
+ */
 void g9_overlay(G9Tex *backbuffer);
 /*
  * The test plugin's overlay: an RGBA image (straight alpha) drawn where `place`
- * puts it, uploaded again when `changed` (gfx9_hud.h). Only Metal draws it.
+ * puts it, uploaded again when `changed`. Only Metal draws it.
  */
 void g9_hud(G9Tex *backbuffer, const uint8_t *rgba, int w, int h, int changed,
 	    void (*place)(int sw, int sh, int w, int h, int *x, int *y,
 			  int *scale));
-/* the frame rate presents are paced to (gfx9_metal.m pace_set): the host passes it to the game's limiter */
+/*
+ * The frame rate presents are paced to (gfx9_metal.m pace_set). The host
+ * passes it to the game's frame limiter.
+ */
 extern void (*g9_pace_hook)(uint32_t fps);
 uint64_t g9_pace_refresh_ns(
 	void); /* the display's refresh while presents are paced, else 0 */

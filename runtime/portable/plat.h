@@ -1,9 +1,10 @@
-/* The platform layer (R3): everything the portable runtime needs from the host OS, and nothing
- * else. plat_win.c implements it on Windows x64, where R3.1 is built and tested; plat_posix.c
- * will implement it on arm64 macOS.
+/*
+ * The platform layer (R3): everything the portable runtime needs from the
+ * host OS, and nothing else. plat_posix.c implements it.
  *
- * Shims for Win32 imports (k32.c and the rest) are written against this, never against a host OS
- * API, so the same shim code runs on both. */
+ * Shims for Win32 imports (k32.c and the rest) use this, never a host OS
+ * API, so the same shim code runs on every host.
+ */
 #pragma once
 
 #include <stddef.h>
@@ -30,9 +31,11 @@ int plat_thread_start(void (*fn)(void *), void *arg);
 void plat_sleep_ms(uint32_t ms);
 void plat_yield(void);
 
-/* Futex-style waiting: plat_wait32 returns once *addr != expected (or spuriously);
- * plat_wake_all32 wakes every waiter on addr. The guest lock and guest synchronisation objects
- * are built on these two. */
+/*
+ * Futex-style waiting. plat_wait32 returns once *addr != expected, or
+ * spuriously. plat_wake_all32 wakes every waiter on addr. The guest lock
+ * and guest synchronisation objects are built on these two.
+ */
 void plat_wait32(volatile uint32_t *addr, uint32_t expected);
 void plat_wake_all32(volatile uint32_t *addr);
 

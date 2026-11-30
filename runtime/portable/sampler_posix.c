@@ -1,9 +1,14 @@
-/* XIV_SAMPLE=<file>: a sampling profiler for the recompiled game. SIGPROF at ~1 kHz of CPU time;
- * each sample is the interrupted thread's pc, its link register and its Mach thread id, written as
- * binary records (uint64 pc, uint64 lr, uint32 tid) to <file> by a writer thread. ARM64 on macOS
- * (Darwin's register layout) and on Linux and Android (glibc's and bionic's).
- * tools/debug/xiv_sample.py turns that into a per-function report (translated functions are f_XXXXXXXX:
- * the guest address). `sample` cannot walk these stacks; this needs no stack walk. */
+/*
+ * XIV_SAMPLE=<file>: a sampling profiler for the recompiled game.
+ * - SIGPROF fires at about 1 kHz of CPU time. Each sample is a Sample
+ *   record (pc, link register, thread id, ms, frame chain), written to
+ *   <file> by a writer thread.
+ * - ARM64 only: macOS (Darwin's register layout), Linux and Android
+ *   (glibc's and bionic's).
+ * - tools/debug/xiv_sample.py turns it into a per-function report.
+ *   Translated functions are f_XXXXXXXX, named by guest address.
+ * macOS `sample` cannot walk these stacks; this needs no full stack walk.
+ */
 #include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
@@ -61,7 +66,10 @@ static void on_prof(int sig, siginfo_t *si, void *ctx)
 	s->lr = UC_LR(uc);
 	s->tid = THREAD_ID();
 	s->ms = (uint32_t)((rt_monotonic_ns() - g_t0) / 1000000u);
-	/* walk the frame-pointer chain (arm64: [fp] = caller fp, [fp + 8] = return address) within this stack */
+	/*
+	 * Walk the frame-pointer chain within this stack (arm64: [fp] is the
+	 * caller's fp, [fp + 8] the return address).
+	 */
 	uint64_t fp = UC_FP(uc), sp = UC_SP(uc);
 	for (int i = 0; i < 6; ++i) {
 		if (fp < sp || fp - sp > (64u << 20) || (fp & 7)) {

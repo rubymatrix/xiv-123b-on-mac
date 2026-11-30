@@ -1,8 +1,13 @@
-/* The touch controls (host/touch.c, touch.h) for the Vulkan back end: part of gfx9_vulkan.c,
- * drawn over the frame in the present pass, as gfx9_touch.h does for Metal. The shaders are
- * gfx9_touch.h's in GLSL. Android has no CoreText, so the labels (L1, SELECT, Done...) are drawn
- * with a small stroke font into an atlas once: each letter a few line segments, inked by the
- * distance to them. The shapes come in the window's pixels (touch.c's points times its density). */
+/*
+ * The touch controls (host/touch.c, touch.h) for the Vulkan back end: part of
+ * gfx9_vulkan.c, drawn over the frame in the present pass, as gfx9_touch.h
+ * does for Metal. The shaders are gfx9_touch.h's in GLSL.
+ *
+ * Android has no CoreText, so the labels (L1, SELECT, Done...) are drawn once
+ * into an atlas with a small stroke font: each letter a few line segments,
+ * inked by the distance to them. The shapes come in the window's pixels
+ * (touch.c's points times its density).
+ */
 #include <strings.h>
 #include "touch.h"
 
@@ -122,9 +127,11 @@ enum {
 static const char *const LABELS[] = { "L1",	"L2",	 "R1",	  "R2",
 				      "SELECT", "START", "RESET", "DONE" };
 
-/* The stroke font: each letter on a 4 x 6 grid (y down), polylines of points, a pen lift as -1 and the
- * end as -2. Only
- * the letters the labels use; lower case is drawn as upper. */
+/*
+ * The stroke font: each letter on a 4 x 6 grid (y down), polylines of
+ * points, a pen lift as -1 and the end as -2. Only the letters the labels
+ * use; lower case is drawn as upper.
+ */
 typedef struct {
 	char ch;
 	float pts[40];

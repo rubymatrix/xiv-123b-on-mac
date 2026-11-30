@@ -2772,7 +2772,7 @@ static int prepare(G9Draw *d, uint32_t vfirst, uint32_t vcount)
 	memcpy(d->scissor, s->scissor, sizeof d->scissor);
 	memcpy(d->clip, s->clip, sizeof d->clip);
 	d->clip_on = s->rs[152] & 0x3F;
-	/* XIV_GFX_NO=lodbias,clip: draw without them (comparing against before they were honoured) */
+	/* XIV_GFX_NO=lodbias,clip: draw without them, to compare */
 	static int no_bias = -1, no_clip, seen_bias, seen_clip;
 	if (no_bias < 0) {
 		const char *no = getenv("XIV_GFX_NO");

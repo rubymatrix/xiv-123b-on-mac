@@ -18,6 +18,7 @@ python3 tools/build_android.py push-game --game "/path/to/FINAL FANTASY XIV"
 python3 tools/build_android.py run
 ```
 
-The app opens on a sign-in screen. Touch controls show an on-screen gamepad. `build_android.py log` prints the app's log.
+The app opens on a sign-in screen. Touch controls show an on-screen gamepad.
+`build_android.py log` prints the app's log.
 
 Developer notes: [android-dev.md](android-dev.md).

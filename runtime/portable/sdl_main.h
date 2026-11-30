@@ -1,12 +1,18 @@
-/* SDL calls that macOS only allows on the main thread, made safe from any thread.
+/*
+ * SDL calls that macOS only allows on the main thread, made safe from any
+ * thread.
  *
- * FINAL FANTASY XIV makes its window, pumps its messages and creates its Direct3D device on a
- * render thread of its own; AppKit traps when a window is touched off the main thread. The host
- * keeps the real main thread for SDL (it initialises video there and pumps events in a loop, which
- * runs SDL_RunOnMainThread callbacks), and every window call below goes there and waits. Event
- * reads off the main thread take what the main thread pumped (SDL_PeepEvents) instead of pumping.
+ * FINAL FANTASY XIV makes its window, pumps its messages and creates its
+ * Direct3D device on a render thread of its own. AppKit traps when a
+ * window is touched off the main thread.
+ * - The host keeps the real main thread for SDL. It initialises video
+ *   there and pumps events in a loop, which runs SDL_RunOnMainThread
+ *   callbacks.
+ * - Every window call below runs there, and the caller waits.
+ * - Event reads off the main thread take what the main thread pumped
+ *   (SDL_PeepEvents) instead of pumping.
  *
- * Include after SDL3/SDL.h; the SDL names below then mean these wrappers in the including file.
+ * Include after SDL3/SDL.h; the SDL names below then mean these wrappers.
  */
 #pragma once
 

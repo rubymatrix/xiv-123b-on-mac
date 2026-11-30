@@ -1,14 +1,21 @@
-/* SDL entry point of the iPad and iPhone app (tools/build_ios.py, docs/platforms/ios-dev.md).
+/*
+ * SDL entry point of the iPad and iPhone app (tools/build_ios.py,
+ * docs/platforms/ios-dev.md).
  *
- * SDL_main.h turns main() into SDL_main and runs it inside UIApplicationMain. This finds the game
- * folder the player copied into the app's Documents, reads Documents/run.args, sends the log to
- * Documents/xivboot.log, sizes the first config.sys for the screen, then starts the boot test
- * (host/xivboot.c, built with main renamed to xivboot_main).
+ * SDL_main.h turns main() into SDL_main and runs it inside
+ * UIApplicationMain. main() then:
  *
- * Documents/run.args: one item per line, no shell expansion. A line NAME=VALUE whose NAME starts
- * with XIV_ sets that environment variable (XIV_ARGS, XIV_TICK, XIV_SERVER_HOST, XIV_DIRECT_LOGIN
- * and the rest the runtime reads); any other line is an argument for xivboot after the exe.
- * Blank lines and lines starting with # are skipped.
+ * - finds the game folder the player copied into the app's Documents;
+ * - reads Documents/run.args and sends the log to Documents/xivboot.log;
+ * - sizes the first config.sys for the screen;
+ * - starts the boot test (host/xivboot.c, built with main renamed to
+ *   xivboot_main).
+ *
+ * Documents/run.args holds one item per line, with no shell expansion. A
+ * NAME=VALUE line whose NAME starts with XIV_ sets that environment
+ * variable (XIV_ARGS, XIV_TICK, XIV_SERVER_HOST, XIV_DIRECT_LOGIN and the
+ * rest the runtime reads). Any other line is an argument for xivboot,
+ * after the exe. Blank lines and lines starting with # are skipped.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,9 +36,14 @@ int ios_signin(char *server, size_t server_n, char *arg,
 
 static int g_touch_on, g_power_on;
 
-/* Each turn of the main loop (SDL is up by the first): the touch controls set up once, then laid out
- * and drawn at about 60 Hz (XIV_TOUCH=0: none); the frame cap from the phone's state every 2 s
- * (ios_power.m; not while XIV_FPSCAP fixes it) */
+/*
+ * Runs on each turn of the main loop. SDL is up by the first.
+ *
+ * - Touch controls: set up once, then laid out and drawn at about 60 Hz.
+ *   XIV_TOUCH=0 turns them off.
+ * - Frame cap: taken from the phone's state every 2 s (ios_power.m),
+ *   unless XIV_FPSCAP fixes it.
+ */
 static void main_tick(void)
 {
 	static int up, cap;
@@ -87,10 +99,13 @@ static int read_args(const char *path, char **out, int room)
 	return n;
 }
 
-/* The first config.sys's size: 720 lines (the least the game takes, so its interface is as large as
- * it gets; the game draws it at a fixed pixel size) at the screen's shape, scaled up to the screen
- * when presented. A phone's screen at its own resolution makes the text unreadably small.
- * XIV_CONFIG_SIZE=<w>x<h> in run.args chooses another. */
+/*
+ * The first config.sys's size: 720 lines at the screen's shape, scaled up
+ * to the screen when presented. 720 is the least the game takes, so its
+ * interface is as large as it gets (the game draws it at a fixed pixel
+ * size). At a phone's own resolution the text is unreadably small.
+ * XIV_CONFIG_SIZE=<w>x<h> in run.args picks another size.
+ */
 static void screen_size(void)
 {
 	if (getenv("XIV_CONFIG_SIZE") || !SDL_InitSubSystem(SDL_INIT_VIDEO))
@@ -123,9 +138,11 @@ int main(int argc, char **argv)
 	/* from the home screen there is no terminal; from simctl launch --console-pty there is */
 	if (!isatty(2)) {
 		snprintf(path, sizeof path, "%s/xivboot.log", docs);
-		FILE *empty = fopen(
-			path,
-			"w"); /* emptied once; then both append, or stderr's writes overwrite stdout's */
+		/*
+		 * Empty the log once, then open both streams to append.
+		 * Otherwise stderr's writes overwrite stdout's.
+		 */
+		FILE *empty = fopen(path, "w");
 		if (empty)
 			fclose(empty);
 		if (freopen(path, "a", stderr))
@@ -137,7 +154,10 @@ int main(int argc, char **argv)
 	snprintf(path, sizeof path, "%s/run.args", docs);
 	int n_extra = read_args(path, extra, MAX_ARGS);
 
-	/* the game folder: XIV_GAME (a simulator can use the Mac's own), else Documents/FINAL FANTASY XIV */
+	/*
+	 * The game folder: XIV_GAME (a simulator can use the Mac's own), else
+	 * Documents/FINAL FANTASY XIV.
+	 */
 	static char game[1100];
 	if (getenv("XIV_GAME"))
 		snprintf(game, sizeof game, "%s", getenv("XIV_GAME"));
@@ -167,8 +187,11 @@ int main(int argc, char **argv)
 			fprintf(stderr,
 				"[ios] no sign-in: the game will not get past its title\n");
 	}
-	/* the game's "My Documents" is the app's Documents: its settings, logs and screenshots land in
-     * Documents/My Games/FINAL FANTASY XIV, where the Files app shows them */
+	/*
+	 * The game's "My Documents" is the app's Documents. Its settings, logs
+	 * and screenshots land in Documents/My Games/FINAL FANTASY XIV, where
+	 * the Files app shows them.
+	 */
 	setenv("XIV_DOCUMENTS", docs, 0);
 	setenv("XIV_DISCORD", "0", 0); /* no Discord app to talk to */
 	screen_size();
@@ -176,10 +199,14 @@ int main(int argc, char **argv)
 	g_touch_on = !getenv("XIV_TOUCH") || strcmp(getenv("XIV_TOUCH"), "0");
 	xivboot_main_hook = main_tick;
 	if (g_touch_on) {
-		/* a pad 0 from the start (input.c's, which the touch controls' and a real controller's
-         * buttons are added to): the touch controls' own pad comes only once the main loop runs,
-         * after the game has looked for its pad, and the game's menus then took no D-pad presses
-         * from it (held, its repeats got through) */
+		/*
+		 * Make pad 0 (input.c's) exist from the start. The touch
+		 * controls' and a real controller's buttons are added to it.
+		 * The touch controls' own pad only comes once the main loop
+		 * runs, after the game has looked for its pad. The game's menus
+		 * then take no D-pad presses from it; only held repeats get
+		 * through.
+		 */
 		setenv("XIV_VPAD", "1", 0);
 	}
 

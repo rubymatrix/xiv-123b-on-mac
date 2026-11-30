@@ -1,26 +1,36 @@
-/* The WebBrowser ActiveX control (Internet Explorer's, CLSID 8856F961-340A-11D0-A96B-00C04FD705A2)
- * on WKWebView, for ffxivlogin.exe.
+/*
+ * The WebBrowser ActiveX control (Internet Explorer's, CLSID
+ * 8856F961-340A-11D0-A96B-00C04FD705A2) on WKWebView, for ffxivlogin.exe.
  *
- * ffxivlogin is an MFC dialog that hosts the control through MFC's OLE control container. What it
- * needs from it, and so what is here:
- *   - creation: CoGetClassObject / CoCreateInstance, IOleObject (client site, DoVerb in-place),
- *     IOleInPlaceObject (its window, its rectangle), IPersistStreamInit (no saved state),
- *     IConnectionPointContainer / IConnectionPoint for DWebBrowserEvents2, IProvideClassInfo2 (the
- *     event interface), IOleControl;
- *   - IDispatch on the control: Navigate2 (MFC's InvokeHelper), Refresh2, Stop, Busy, ...;
- *   - the events: BeforeNavigate2, DocumentComplete, NewWindow3, fired into the sink MFC advises;
- *   - from DocumentComplete: IWebBrowser2::get_Document, IHTMLDocument2::get_all,
- *     IHTMLElementCollection::tags / get_length / item, IHTMLElement::getAttribute. The page's
- *     <x-sqexauth> element is read with JavaScript when the load finishes and served from there.
+ * ffxivlogin is an MFC dialog that hosts the control through MFC's OLE
+ * control container. This file serves only what it uses:
  *
- * Objects live in guest memory with one vtable pointer per interface; every vtable slot is a
- * thunk to a shim here ("IOleObject::DoVerb"), so a slot without one traps with its name. The
- * WKWebView sits in a child window of the dialog (class "Shell Embedding"); its delegate runs on the
- * main thread and only posts a message to that window, whose procedure (on the guest thread)
+ * - Creation: CoGetClassObject / CoCreateInstance, IOleObject (client
+ *   site, DoVerb in place), IOleInPlaceObject (its window and rectangle),
+ *   IPersistStreamInit (no saved state), IConnectionPointContainer /
+ *   IConnectionPoint for DWebBrowserEvents2, IProvideClassInfo2 (the
+ *   event interface), IOleControl.
+ * - IDispatch on the control: Navigate2 (MFC's InvokeHelper), Refresh2,
+ *   Stop, Busy, and a few more.
+ * - Events: BeforeNavigate2, DocumentComplete and NewWindow3, fired into
+ *   the sink MFC advises.
+ * - From DocumentComplete: IWebBrowser2::get_Document,
+ *   IHTMLDocument2::get_all, IHTMLElementCollection::tags / get_length /
+ *   item, IHTMLElement::getAttribute. JavaScript reads the page's
+ *   <x-sqexauth> element when the load finishes, and these serve it.
+ *
+ * Objects live in guest memory with one vtable pointer per interface.
+ * Every vtable slot is a thunk to a shim here ("IOleObject::DoVerb"), so a
+ * slot without one traps with its name.
+ *
+ * The WKWebView sits in a child window of the dialog (class "Shell
+ * Embedding"). Its delegate runs on the main thread and only posts a
+ * message to that window. The window's procedure, on the guest thread,
  * fires the events.
  *
- * The page the control is sent to, http://account.square-enix.com/..., goes to XIV_ACCOUNT_URL
- * (default http://127.0.0.1: the server's web login) with the same path.
+ * Pages under http://account.square-enix.com/... go to XIV_ACCOUNT_URL
+ * with the same path. The default is http://127.0.0.1, the server's web
+ * login.
  */
 #import <AppKit/AppKit.h>
 #import <WebKit/WebKit.h>

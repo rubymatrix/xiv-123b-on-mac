@@ -1,13 +1,24 @@
-/* SDL entry point of the Android app (tools/build_android.py, docs/platforms/android-dev.md).
+/*
+ * SDL entry point of the Android app (tools/build_android.py,
+ * docs/platforms/android-dev.md).
  *
- * SDL's Java (SDLActivity) loads libmain.so and calls SDL_main. This finds the game folder in the app's
- * external files folder (/sdcard/Android/data/<app>/files/FINAL FANTASY XIV, where adb pushes it),
- * reads run.args there (as on iOS: XIV_ lines set the environment, others are xivboot's arguments),
- * sends the log to xivboot.log there, sizes the first config.sys for the screen, then starts the boot
- * test (host/xivboot.c, built with main renamed to xivboot_main), with iOS's touch controls
- * (host/touch.c) over it. The sign-in screen (android/.../SignInActivity.java) passes the session,
- * the server and the lobby as arguments (--xiv-session, --xiv-server, --xiv-lobby), which become the
- * launch argument (xiv_args.c) unless run.args gives one (XIV_ARGS). */
+ * SDL's Java (SDLActivity) loads libmain.so and calls SDL_main. main()
+ * works in the app's external files folder,
+ * /sdcard/Android/data/<app>/files, where adb pushes the game. It:
+ *
+ * - finds the game in FINAL FANTASY XIV there;
+ * - reads run.args there, as on iOS: XIV_ lines set the environment,
+ *   other lines are xivboot's arguments;
+ * - sends the log to xivboot.log there;
+ * - sizes the first config.sys for the screen;
+ * - starts the boot test (host/xivboot.c, built with main renamed to
+ *   xivboot_main), with iOS's touch controls (host/touch.c) on top.
+ *
+ * The sign-in screen (android/.../SignInActivity.java) passes the
+ * session, server and lobby as --xiv-session, --xiv-server and
+ * --xiv-lobby. They become the launch argument (xiv_args.c) unless
+ * run.args gives one in XIV_ARGS.
+ */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,8 +37,11 @@ void ios_touch_frame(int in_game);
 
 static int g_touch_on;
 
-/* Each turn of the main loop (SDL is up by the first): the touch controls set up once, then laid out
- * at about 60 Hz (XIV_TOUCH=0: none), as on iOS */
+/*
+ * Runs on each turn of the main loop. SDL is up by the first. As on iOS,
+ * the touch controls are set up once, then laid out at about 60 Hz.
+ * XIV_TOUCH=0 turns them off.
+ */
 static void main_tick(void)
 {
 	static int up;
@@ -41,7 +55,7 @@ static void main_tick(void)
 		last = now, ios_touch_frame(1);
 }
 
-/* the Mac's Dock icon (app_icon.m): an Android app's icon is its package's */
+/* The Mac sets its Dock icon here (app_icon.m). Android takes the package's. */
 void app_icon_from_image(uint32_t base)
 {
 	(void)base;
@@ -74,8 +88,11 @@ static int read_args(const char *path, char **out, int room)
 	return n;
 }
 
-/* the first config.sys: 720 lines (the game's least, its interface as large as it gets) at the screen's
- * shape, as on iOS (xivboot_ios.c) */
+/*
+ * The first config.sys's size: 720 lines at the screen's shape, as on iOS
+ * (xivboot_ios.c). 720 is the game's least, so its interface is as large
+ * as it gets.
+ */
 static void screen_size(void)
 {
 	if (getenv("XIV_CONFIG_SIZE") || !SDL_InitSubSystem(SDL_INIT_VIDEO))
@@ -97,7 +114,10 @@ static void screen_size(void)
 	SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
 
-/* the sign-in screen's session as the game's launch argument, the server and lobby beside it */
+/*
+ * Turns the sign-in screen's session into the game's launch argument, and
+ * sets the server and lobby with it.
+ */
 static void signed_in(int argc, char **argv)
 {
 	const char *session = NULL, *server = NULL, *lobby = NULL;
@@ -137,8 +157,8 @@ int main(int argc, char **argv)
 	char path[1200];
 	mkdir(files, 0755);
 	snprintf(path, sizeof path, "%s/xivboot.log", files);
-	FILE *empty =
-		fopen(path, "w"); /* emptied once; then both streams append */
+	/* empty the log once, then both streams append */
+	FILE *empty = fopen(path, "w");
 	if (empty)
 		fclose(empty);
 	if (freopen(path, "a", stderr))
@@ -166,28 +186,38 @@ int main(int argc, char **argv)
 		fflush(NULL);
 		exit(1);
 	}
-	/* SDL sets the activity's orientation when it makes the window, over the manifest's: without the
-     * hint it chose the phone's natural one (portrait), and the window came out 1080x2400 */
+	/*
+	 * SDL sets the activity's orientation when it makes the window,
+	 * overriding the manifest. Without this hint it picks the phone's
+	 * natural one (portrait), and the window comes out 1080x2400.
+	 */
 	SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
-	/* SDL's default on Android is AAudio's low-latency mode with buffers of a few milliseconds, which ran
-     * dry and crackled while the game was busy; 2048 frames is about 43 ms at 48 kHz (1024 still clicked now and then). As a default-priority
-     * hint, the SDL_AUDIO_DEVICE_SAMPLE_FRAMES environment variable still overrides it. */
+	/*
+	 * SDL's default on Android is AAudio's low-latency mode, with buffers
+	 * of a few milliseconds. They run dry and crackle while the game is
+	 * busy. 2048 frames is about 43 ms at 48 kHz; 1024 still clicks now
+	 * and then. At default priority, the SDL_AUDIO_DEVICE_SAMPLE_FRAMES
+	 * environment variable still overrides it.
+	 */
 	SDL_SetHintWithPriority(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "2048",
 				SDL_HINT_DEFAULT);
-	/* and AAudio's ordinary mode, not its low-latency one (SDL's default), whose small device buffers popped
-     * even with the larger stream: a game's sound gains nothing from the lower latency */
+	/*
+	 * Also use AAudio's ordinary mode, not SDL's default low-latency one.
+	 * Its small device buffers pop even with the larger stream, and game
+	 * sound gains nothing from the lower latency.
+	 */
 	SDL_SetHintWithPriority(SDL_HINT_ANDROID_LOW_LATENCY_AUDIO, "0",
 				SDL_HINT_DEFAULT);
 	setenv("XIV_DOCUMENTS", files,
 	       0); /* the game's My Games under the app's files */
-	setenv("XIV_DISCORD", "log",
-	       0); /* no Discord app: where the game is goes to the log ([state]) */
+	/* no Discord app: the game's state goes to the log ([state]) */
+	setenv("XIV_DISCORD", "log", 0);
 	screen_size();
 	g_touch_on = !getenv("XIV_TOUCH") || strcmp(getenv("XIV_TOUCH"), "0");
 	xivboot_main_hook = main_tick;
+	/* pad 0 from the start, for the touch buttons (see xivboot_ios.c) */
 	if (g_touch_on)
-		setenv("XIV_VPAD", "1",
-		       0); /* a pad 0 from the start, which the touch controls' buttons go to (xivboot_ios.c) */
+		setenv("XIV_VPAD", "1", 0);
 	if (!getenv("XIV_ARGS"))
 		fprintf(stderr,
 			"[android] not signed in (no session, no XIV_ARGS in run.args): the game will not get past its title\n");

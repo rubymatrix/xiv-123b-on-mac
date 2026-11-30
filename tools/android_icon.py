@@ -1,8 +1,11 @@
-"""The Android app's icon, from the player's game files at build time (as the iPhone's, platforms/ios/ios_icon.m):
-ffxivboot.exe's 256-pixel icon (else ffxivgame.exe's), its illustration without the logo, on white. It
-becomes an adaptive icon (Android 8 and later, and the app needs 10): a white background layer and the
-illustration as the foreground, inside the part every launcher's mask keeps. Python's standard library
-only (zlib), so it runs wherever the build does.
+"""Make the Android app's icon from the player's game files at build time.
+
+Like the iPhone's (platforms/ios/ios_icon.m), it takes ffxivboot.exe's
+256-pixel icon (else ffxivgame.exe's) and puts its illustration, without
+the logo, on white. The result is an adaptive icon (Android 8 and later;
+the app needs 10): a white background layer, and the illustration as the
+foreground inside the area every launcher's mask keeps. It uses only
+Python's standard library (zlib), so it runs wherever the build does.
 
   python3 tools/android_icon.py <ffxivboot.exe or ffxivgame.exe> <res folder>
 
@@ -17,7 +20,9 @@ import zlib
 # the illustration in the 256-pixel tile, clear of its frame and the logo (ios_icon.m's ART_*)
 ART_X, ART_Y, ART_SIDE = 46 / 256, 14 / 256, 164 / 256
 SIZE = 432       # the foreground layer at xxxhdpi: 108 dp x 4
-ART_SCALE = 0.7  # the illustration's side as a share of the layer: within the 72 dp masks keep, nearly
+# The illustration's side as a share of the layer: 76 dp, just over the
+# 72 dp every mask keeps.
+ART_SCALE = 0.7
 
 
 def icon_png(exe):

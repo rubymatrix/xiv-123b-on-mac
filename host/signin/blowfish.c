@@ -1,6 +1,11 @@
-/* Blowfish (Schneier, 1993), for xiv_args.c where there is no CommonCrypto (Android). See blowfish.h.
- * The P-array and S-boxes start as the fractional hex digits of pi, made with Machin's formula,
- * pi = 16 atan(1/5) - 4 atan(1/239), in fixed point, 32 bits at a time. */
+/*
+ * Blowfish (Schneier, 1993) for xiv_args.c on systems without
+ * CommonCrypto (Android). See blowfish.h.
+ *
+ * The P-array and S-boxes start as the fractional hex digits of pi. They
+ * were made with Machin's formula, pi = 16 atan(1/5) - 4 atan(1/239), in
+ * fixed point, 32 bits at a time.
+ */
 #include "blowfish.h"
 
 #include <string.h>

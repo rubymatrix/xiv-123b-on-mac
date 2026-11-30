@@ -1,7 +1,10 @@
-/* FINAL FANTASY XIV's interface (Sqwt, a Silverlight-like toolkit): hooks on its animation code.
+/*
+ * Hooks on the game's interface code. The interface is Sqwt, a
+ * Silverlight-like toolkit.
  *
- * XIV_ANIMLOG=1 counts calls of the Timeline family's vtable methods (xiv_ui_wraps.h), every 2 s,
- * to find the ones that run each animation tick.
+ * XIV_ANIMLOG=1 counts calls of the Timeline family's vtable methods
+ * (xiv_ui_wraps.h) every 2 s, to find the ones that run each animation
+ * tick.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,10 +17,16 @@
 
 /* XIV_ANIMLOG=1: calls of each watched Timeline method per 2 s (xiv_ui_wraps.h) */
 static unsigned g_seen;
-/* the first calls of a method: where from, with what (this, first argument, the int64 it points at + 8) */
+/*
+ * Logs the first calls of a method: the caller, this, the first argument,
+ * and the int64 at that argument + 8.
+ */
 static void seen(Guest *g, uint32_t a)
 {
-	/* XIV_PROF=logic: the shim profile follows the thread running the logic loop's limiter */
+	/*
+	 * XIV_PROF=logic: the shim profile follows the thread that runs the
+	 * logic loop's limiter.
+	 */
 	if (a == 0xcc6d00) {
 		static int done;
 		const char *p = getenv("XIV_PROF");
@@ -71,11 +80,17 @@ void xiv_ui_report(void)
 	rt_log("%s\n", line);
 }
 
-/* The keyboard's auto-repeat (FUN_00d429b0, thiscall (flags, held, repeat), on the input object's
- * {vtable, count i16, _, counters u8*, delay u8, rearm u8}): once per frame it counts each held key
- * (flags[i] & held) and sets `repeat` when the count passes `delay` (8), then rearms it at 7 - the
- * timing of a 30 fps game, twice as fast at 60. Here the count advances at 30 Hz whatever the frame
- * rate: the first repeat after 0.3 s, then 15 a second. */
+/*
+ * The keyboard's auto-repeat: FUN_00d429b0, thiscall (flags, held,
+ * repeat), on the input object {vtable, count i16, _, counters u8*,
+ * delay u8, rearm u8}.
+ *
+ * Once per frame it counts each held key (flags[i] & held). It sets
+ * `repeat` when the count passes `delay` (8), then rearms the count at 7.
+ * That timing suits a 30 fps game and runs twice as fast at 60. Here the
+ * count advances at 30 Hz at any frame rate: the first repeat after
+ * 0.3 s, then 15 a second.
+ */
 #define REPEAT_TICK_NS 33333333ull
 static void w_key_repeat(Guest *g)
 {
@@ -109,13 +124,20 @@ static void w_key_repeat(Guest *g)
 	rt_return(g, 0, 12);
 }
 
-/* The gamepad's auto-repeat (FUN_00d42940, thiscall (held, row) -> repeat bits; also the mouse's)
- * has the same frame count: Rapture's tick limiter asks for 30 Hz but measures from before its own
- * sleep, so with exact sleeps the tick runs at ~60 Hz and held d-pad/stick directions repeated after
- * 0.15 s, then 30 a second. The pad's call (from FUN_00d32a30) counts in time instead, one count per
- * 1/60 s x XIV_PAD_REPEAT_SCALE (default 2: the 30 Hz tick the counter's delay/reset values were
- * made for, as the keyboard gets: first repeat after 0.3 s, then 15 a second). The mouse's call
- * keeps the frame count. */
+/*
+ * The gamepad's auto-repeat: FUN_00d42940, thiscall (held, row), returns
+ * repeat bits. The mouse uses it too. It counts frames like the keyboard.
+ *
+ * Rapture's tick limiter asks for 30 Hz but measures from before its own
+ * sleep. With exact sleeps the tick runs at ~60 Hz, so held d-pad and
+ * stick directions repeat after 0.15 s, then 30 a second.
+ *
+ * So the pad's call (from FUN_00d32a30) counts in time instead: one count
+ * per 1/60 s x XIV_PAD_REPEAT_SCALE. The default of 2 gives the 30 Hz
+ * tick the delay and rearm values were made for, the same as the
+ * keyboard: first repeat after 0.3 s, then 15 a second. The mouse's call
+ * keeps the frame count.
+ */
 #define PAD_REPEAT_CALLER 0xd32d2fu
 static void w_pad_repeat(Guest *g)
 {
@@ -165,11 +187,17 @@ static void w_pad_repeat(Guest *g)
 	rt_return(g, out, 8);
 }
 
-/* Sqwt Window arrange (FUN_00925490, thiscall (rect)). On a window's first arrange it centres it
- * with its Margin and keeps the offset as Left. The NPC talk window (NpcSayWidget.form: Center/Bottom,
- * Margin 238,0,0,64) therefore sits 119 units right of centre, as in retail. For that first arrange
- * its right margin is made equal to its left, so the box lands centred; the margin is put back after,
- * and later arranges (Left + left margin) keep it there. XIV_RETAIL_TALK=1 keeps retail's place. */
+/*
+ * Sqwt Window arrange: FUN_00925490, thiscall (rect). On a window's first
+ * arrange it centres the window with its Margin and keeps the offset as
+ * Left. So the NPC talk window (NpcSayWidget.form: Center/Bottom, Margin
+ * 238,0,0,64) sits 119 units right of centre, as in retail.
+ *
+ * For that first arrange, its right margin is set equal to its left, so
+ * the box lands centred. The margin is put back after. Later arranges
+ * (Left + left margin) keep it there. XIV_RETAIL_TALK=1 keeps retail's
+ * place.
+ */
 static void w_window_arrange(Guest *g)
 {
 	static int retail = -1;

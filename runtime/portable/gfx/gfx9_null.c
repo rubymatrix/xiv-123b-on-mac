@@ -1,7 +1,12 @@
-/* A back end under d3d9.c that draws nothing (gfx9.h): for bringing the game up on a system before it
- * has a renderer (Android's first builds, docs/platforms/android-dev.md). Every call succeeds; textures keep
- * their size and format, so a read gives zeros of the right size. The frames are paced to 60 a second
- * in g9_present, as a display would. */
+/*
+ * A back end under d3d9.c that draws nothing (gfx9.h). It brings the game up
+ * on a system that has no renderer yet (Android's first builds,
+ * docs/platforms/android-dev.md).
+ *
+ * Every call succeeds. Textures keep their size and format, so a read gives
+ * zeros of the right size. g9_present paces frames to 60 a second, as a
+ * display would.
+ */
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>

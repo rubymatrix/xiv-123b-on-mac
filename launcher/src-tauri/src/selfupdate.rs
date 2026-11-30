@@ -1,7 +1,7 @@
-//! The launcher updating itself from the client repository's releases
-//! (.github/workflows/release.yml publishes them), with Tauri's updater: the latest release's
-//! latest.json names the build for each platform, signed with the release key
-//! (tauri.conf.json's plugins.updater.pubkey holds its public half). Nothing unsigned is installed.
+//! The launcher updating itself from the client repository's releases, with Tauri's updater.
+//! .github/workflows/launcher-release.yml publishes them. The latest release's latest.json names
+//! the build for each platform, signed with the release key (tauri.conf.json's
+//! plugins.updater.pubkey holds its public half). Nothing unsigned is installed.
 //!
 //!   macOS    XIV-on-Anything-macos-arm64.app.tar.gz replaces the running app
 //!   Windows  XIV-on-Anything-windows-x64-setup.exe runs (passive), and the launcher quits for it

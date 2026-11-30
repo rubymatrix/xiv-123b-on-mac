@@ -1264,11 +1264,14 @@ static void prelude(Ctx *c)
 	     "float Pow(float x, float y) { return y == 0.0 ? 1.0 : pow(abs(x), y); }\n");
 	emit(c,
 	     "vec4 Nrm(vec4 v) { float d = dot(v.xyz, v.xyz); return d > 0.0 ? v * inversesqrt(d) : v; }\n");
-	/* A pixel shader's colour output with NaN as 0. D3D9 shaders reach NaN through log(0) = -inf and the like
-     * (FFXIV's scene-brightness chain: the log of a black pixel's luminance). What a GPU writes for NaN into an
-     * 8-bit target is up to it: Apple's write 0, so the Mac's frames were right, but a Mali writes 1, and in
-     * the Black Shroud's dark corners the whole brightness chain came out pure yellow and the scene washed
-     * out. 0 is what the Mac shows. */
+	/*
+	 * A pixel shader's colour output with NaN as 0. D3D9 shaders reach NaN
+	 * through log(0) = -inf and the like (the scene-brightness chain takes
+	 * the log of a black pixel's luminance). What a GPU writes for NaN into
+	 * an 8-bit target is up to it. Apple GPUs write 0. A Mali writes 1,
+	 * which turns the brightness chain pure yellow in the Black Shroud's
+	 * dark corners and washes the scene out.
+	 */
 	emit(c, "vec4 Fin(vec4 v) { return mix(v, vec4(0.0), isnan(v)); }\n");
 	emit(c,
 	     "vec4 Lit(vec4 s) { vec4 r = vec4(1.0, 0.0, 0.0, 1.0); if (s.x > 0.0) { r.y = s.x; "

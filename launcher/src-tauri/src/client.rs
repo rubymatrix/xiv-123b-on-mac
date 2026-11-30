@@ -188,8 +188,9 @@ pub fn buildable() -> bool {
     cfg!(all(target_os = "macos", target_arch = "aarch64"))
 }
 
-/// What is built against what is wanted: main's manifest for the launcher's own sources (the
-/// sources' own when GitHub cannot be reached), the checkout's for a developer's.
+/// The built client against the wanted one. The wanted version is main's runtime.json for the
+/// launcher's own sources (their own copy when GitHub cannot be reached), the checkout's for a
+/// developer's.
 pub fn status(src: &Source, main: Option<Manifest>) -> Status {
     let local = || read_manifest(&src.dir.join("runtime.json"));
     let wanted = if src.owned {
@@ -455,8 +456,7 @@ pub fn build(src: &Source, a: &BuildArgs, report: &mut dyn FnMut(Progress)) -> R
         return Err("the build finished without making xivboot".into());
     }
 
-    // build_posix.py writes the stamp itself once it does; until then the launcher writes the
-    // version it just built from
+    // Until build_posix.py writes the stamp itself, the launcher writes the version it built
     report(Progress {
         step: 4,
         steps: STEPS,

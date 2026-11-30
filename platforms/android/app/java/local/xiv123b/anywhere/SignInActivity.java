@@ -40,17 +40,24 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-/* The sign-in screen, before the game (MainActivity), as the iPhone's (platforms/ios/ios_signin.m with
- * host/signin/signin_core.m): the server's address, the account, and a switch to keep the password. The account
- * is posted to the server's 1.23b login page as ffxivlogin.exe uses it (http://<server>/account/content/
- * ffxivlogin, as Meteor-PatchLogin-Server serves it); the session id is in the <x-sqexauth sid="...">
- * tag of its answer, and an answer without the tag is a refusal. The lobby is the server's host unless
- * another one is set under "Server settings". The game gets the session, the server and the lobby as
- * its arguments (MainActivity.getArguments, then platforms/android/xivboot_android.c).
+/*
+ * The sign-in screen shown before the game (MainActivity). It matches the iPhone's
+ * (platforms/ios/ios_signin.m with host/signin/signin_core.m): server address, account, and a
+ * switch to remember the password.
  *
- * The password, when kept, is encrypted with a key in the Android keystore that never leaves it. A
- * run.args with XIV_ARGS (scripted runs, docs/platforms/android-dev.md) skips this screen; a server.txt beside it
- * (the installer's configure) fills in the server the first time. */
+ * - The account is posted to the server's 1.23b login page, the one ffxivlogin.exe uses and
+ *   Meteor-PatchLogin-Server serves: http://<server>/account/content/ffxivlogin.
+ * - The session id is in the <x-sqexauth sid="..."> tag of the answer. An answer without the
+ *   tag is a refusal.
+ * - The lobby is the server's host unless "Server settings" names another.
+ * - The game gets the session, server and lobby as arguments (MainActivity.getArguments, then
+ *   platforms/android/xivboot_android.c).
+ *
+ * A remembered password is encrypted with a key that never leaves the Android keystore. A
+ * run.args with XIV_ARGS (scripted runs, docs/platforms/android-dev.md) skips this screen. A
+ * server.txt beside it, written by the installer's configure step, fills in the server the
+ * first time.
+ */
 public final class SignInActivity extends Activity {
     private static final String KEY_ALIAS = "xiv-signin";
 
@@ -83,13 +90,16 @@ public final class SignInActivity extends Activity {
         if (kept != null)
             password.setText(kept);
         if (lobby.getText().length() > 0)
-            lobby.setVisibility(View.VISIBLE); /* a lobby the player set: in sight */
+            lobby.setVisibility(View.VISIBLE); /* show a lobby the player set */
     }
 
     // --- the screen -----------------------------------------------------------------------------
 
-    /* For a phone in landscape, whose keyboard takes half the height: everything in the top rows, the
-     * three fields side by side, so the one being typed in stays in sight with its neighbours. */
+    /*
+     * Laid out for a phone in landscape, where the keyboard takes half the height. Everything sits
+     * in the top rows, with the three fields side by side, so the field being typed in stays in
+     * view with its neighbours.
+     */
     private void buildScreen() {
         float dp = getResources().getDisplayMetrics().density;
         LinearLayout col = new LinearLayout(this);
@@ -113,7 +123,7 @@ public final class SignInActivity extends Activity {
         server = field("Server address", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         user = field("Username", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         password = field("Password", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        /* setSingleLine (in field) drops the password's dots: back on */
+        /* setSingleLine (in field) turns off the password dots; turn them back on */
         password.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
         password.setImeOptions(EditorInfo.IME_ACTION_GO | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
         password.setOnEditorActionListener(new TextView.OnEditorActionListener() {
@@ -149,7 +159,7 @@ public final class SignInActivity extends Activity {
         actions.addView(signIn);
         col.addView(actions, row(dp, 4));
 
-        lobby = field("Lobby, if another host than the server's (optional)",
+        lobby = field("Lobby host, if not the server (optional)",
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         lobby.setTextSize(13);
         lobby.setVisibility(lobby.getText().length() > 0 ? View.VISIBLE : View.GONE);
@@ -185,7 +195,7 @@ public final class SignInActivity extends Activity {
         e.setHint(hint);
         e.setInputType(type);
         e.setSingleLine(true);
-        /* the form stays in sight in landscape, not the keyboard's full-screen text box */
+        /* in landscape, keep the form in view instead of the keyboard's full-screen text box */
         e.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
         return e;
     }
@@ -211,7 +221,7 @@ public final class SignInActivity extends Activity {
         final String typedLobby = lobby.getText().toString().trim();
         final boolean keep = remember.isChecked();
         if (s.isEmpty() || u.isEmpty() || pw.isEmpty()) {
-            say("Type the server's address, your username and your password.", true);
+            say("Enter the server address, username and password.", true);
             return;
         }
         busy = true;
@@ -223,7 +233,7 @@ public final class SignInActivity extends Activity {
             try {
                 final String loginPage = loginPage(s);
                 if (loginPage == null) {
-                    say("The server's address is not an address.", true);
+                    say("That server address is not valid.", true);
                     return;
                 }
                 final String lobbyHost = typedLobby.isEmpty() ? host(s) : host(typedLobby);
@@ -266,8 +276,11 @@ public final class SignInActivity extends Activity {
         finish();
     }
 
-    /* the 1.23b login page on a server: http://<host[:port]>/account/content/ffxivlogin (https when the
-     * address says so; signin_core.m's signin_login_page). null for none. */
+    /*
+     * The server's 1.23b login page: http://<host[:port]>/account/content/ffxivlogin, or https
+     * when the address says so. null when the address is empty. Same as signin_login_page in
+     * signin_core.m.
+     */
     static String loginPage(String server) {
         String v = server.trim();
         String scheme = "http";
@@ -285,9 +298,11 @@ public final class SignInActivity extends Activity {
     private static final Pattern SQEXAUTH = Pattern.compile("<x-sqexauth\\b[^>]*\\bsid=\"([0-9A-Fa-f]{56})\"", Pattern.CASE_INSENSITIVE);
     private static final Pattern PAGE_ERROR = Pattern.compile("id=\"?err\"?[^>]*>\\s*([^<]*[^<\\s])", Pattern.CASE_INSENSITIVE);
 
-    /* {session, null} or {null, why}: username and password posted to the login page; the session id
-     * from its answer's <x-sqexauth sid="..."> tag, else the page's error message (signin_core.m's
-     * signin_post) */
+    /*
+     * Posts the username and password to the login page. Returns {session, null} with the session
+     * id from the answer's <x-sqexauth sid="..."> tag, or {null, why} with the page's error
+     * message. Same as signin_post in signin_core.m.
+     */
     static String[] post(String loginPage, String user, String password) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(loginPage).openConnection();
         c.setConnectTimeout(20000);
@@ -310,12 +325,12 @@ public final class SignInActivity extends Activity {
             Matcher err = PAGE_ERROR.matcher(text);
             return new String[] { null, err.find() ? err.group(1) : "The server did not sign you in. Check your username and password." };
         }
-        return new String[] { null, "The login page answered something else (HTTP " + code + ")." };
+        return new String[] { null, "The login page gave an unexpected answer (HTTP " + code + ")." };
     }
 
     // --- small things -----------------------------------------------------------------------------
 
-    /* the host an address names: no scheme, port or path */
+    /* the host in an address, without scheme, port or path */
     static String host(String s) {
         s = s.trim();
         int i = s.indexOf("://");

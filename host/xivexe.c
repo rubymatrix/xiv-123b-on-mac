@@ -1,13 +1,18 @@
-/* Host for FINAL FANTASY XIV 1.23b's launcher programs (ffxivboot.exe, ffxivlogin.exe,
- * ffxivupdater.exe) on the portable runtime (arm64 macOS). One binary per program, each built
- * from that program's translation (tools/build_posix.py exe --name <program>).
+/*
+ * Host for FINAL FANTASY XIV 1.23b's launcher programs (ffxivboot.exe,
+ * ffxivlogin.exe, ffxivupdater.exe) on the portable runtime (arm64
+ * macOS). Each program gets its own binary, built from its translation
+ * (tools/build_posix.py exe --name <program>).
  *
- * Same start as host/xivboot.c without the game's hooks: map the EXE at its fixed base, bind its
- * imports, give the main thread its TLS and a PEB, run the TLS callbacks, enter the CRT.
+ * It starts like host/xivboot.c, without the game's hooks: map the EXE at
+ * its fixed base, bind its imports, give the main thread its TLS and a
+ * PEB, run the TLS callbacks, and enter the CRT.
  *
  * usage: xivexe <program.exe> [args passed as the guest's command line]
- *   The exe's folder is mounted at C:\Program Files\SquareEnix\FINAL FANTASY XIV, the path the
- *   game sees, so the programs find each other and boot.ver/game.ver beside them.
+ *
+ * The exe's folder is mounted at
+ * C:\Program Files\SquareEnix\FINAL FANTASY XIV, the path the game sees.
+ * So the programs find each other, and boot.ver and game.ver beside them.
  */
 #include <stdio.h>
 #if defined(__APPLE__)
@@ -55,7 +60,7 @@ void winhttp_init(void); /* winhttp.c: over xiv_misc.c's stubs */
 void dinput_init(void);
 void dsound_init(void);
 
-/* the game's hooks the shared shims call into: nothing to do outside the game */
+/* game hooks the shared shims call; outside the game they do nothing */
 void xiv_ui_report(void)
 {
 }
@@ -89,18 +94,25 @@ static char *dir_of(const char *path)
 	return d;
 }
 
-/* --- starting the other programs (ShellExecuteExW, CreateProcessW) ---------------------------------
- * ffxivboot starts ffxivlogin and ffxivupdater, ffxivupdater restarts its RebootModule, ffxivlogin
- * starts ffxivgame.exe. Each is the native build beside this one (build/bin/<name>); the game is
- * xivboot, given its argument through XIV_ARGS and the tick count now, so it decrypts the argument
- * in the same tick window it was made in (GetTickCount is the system's here, in every program). */
+/*
+ * --- Starting the other programs (ShellExecuteExW, CreateProcessW) ---
+ *
+ * ffxivboot starts ffxivlogin and ffxivupdater. ffxivupdater restarts its
+ * RebootModule. ffxivlogin starts ffxivgame.exe. Each one runs as the
+ * native build beside this one (build/bin/<name>).
+ *
+ * The game is xivboot. It gets its argument in XIV_ARGS and the current
+ * tick count in XIV_TICK, so it decrypts the argument in the same tick
+ * window it was made in. GetTickCount is the system's here, in every
+ * program.
+ */
 extern int (*k32_launch_hook)(const char *file, const char *params,
 			      const char *dir);
 extern char **environ;
 
 static char g_bin_dir[1024];
-static char g_install
-	[1024]; /* the host folder mounted as the install (XIV_INSTALL for the programs started) */
+/* the host folder mounted as the install; XIV_INSTALL for programs we start */
+static char g_install[1024];
 
 static int exists(const char *p)
 {
@@ -135,8 +147,11 @@ static int launch(const char *file, const char *params, const char *dir)
 	char tick[16], argsenv[4096], tickenv[32], installenv[1100],
 		guestenv[1100];
 	char *argv[6] = { NULL };
-	/* the environment, with the install it runs in and its own guest path (a program the
-     * updater runs may live in Documents\\My Games\\...\\downloads, not the install) */
+	/*
+	 * The environment, plus the install it runs in and its own guest
+	 * path. A program the updater runs may live in
+	 * Documents\\My Games\\...\\downloads, not the install.
+	 */
 	char *env[512];
 	int ne = 0;
 	for (char **e = environ; *e && ne < 505; ++e)
@@ -170,8 +185,11 @@ static int launch(const char *file, const char *params, const char *dir)
 		snprintf(bin, sizeof bin, "%s/%s", g_bin_dir, name);
 		argv[0] = name, argv[1] = host, argv[2] = (char *)params;
 	}
-	/* through tools/xiv_run.py when the sources are beside this build: it rebuilds a program whose
-     * exe the updater replaced (XIV_GAME_BIN, a stand-in for tests, is started as it is) */
+	/*
+	 * Go through tools/xiv_run.py when the sources are beside this
+	 * build. It rebuilds a program whose exe the updater replaced.
+	 * XIV_GAME_BIN, a stand-in for tests, is started directly.
+	 */
 	char python[1200], runner[1200];
 	snprintf(python, sizeof python, "%s/../../.venv/bin/python", g_bin_dir);
 	snprintf(runner, sizeof runner, "%s/../../tools/xiv_run.py", g_bin_dir);
@@ -186,12 +204,17 @@ static int launch(const char *file, const char *params, const char *dir)
 	if (!strcmp(name, "ffxivgame"))
 		ui_yield_activation(
 			"local.ffxiv10.recomp"); /* the app's bundle (tools/build_posix.py) */
-	/* a session of its own: the started program outlives this one (ffxivlogin exits as the game starts) */
+	/*
+	 * A session of its own: the started program outlives this one
+	 * (ffxivlogin exits as the game starts).
+	 */
 	posix_spawnattr_t attr;
 	posix_spawnattr_init(&attr);
 	posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID);
-	/* the arm64 slice of a universal binary (the runner's Python), whatever this process was
-     * started as: its packages are arm64 only */
+	/*
+	 * Pick the arm64 slice of a universal binary (the runner's Python),
+	 * whatever this process was started as. Its packages are arm64 only.
+	 */
 	cpu_type_t arm64 = CPU_TYPE_ARM64;
 	size_t got = 0;
 	posix_spawnattr_setbinpref_np(&attr, 1, &arm64, &got);
@@ -218,8 +241,8 @@ int main(int argc, char **argv)
 		printf("usage: xivexe <program.exe> [command line]\n");
 		return 2;
 	}
-	static char exe_abs
-		[1024]; /* the install by its absolute path: programs started from here are given it */
+	/* the absolute path, which programs started from here are given */
+	static char exe_abs[1024];
 	if (realpath(argv[1], exe_abs))
 		argv[1] = exe_abs;
 	const char *base = strrchr(argv[1], '/') ? strrchr(argv[1], '/') + 1 :
@@ -236,14 +259,20 @@ int main(int argc, char **argv)
 		printf("cannot reserve the guest window\n");
 		return 1;
 	}
-	/* the install: where the program that started this one had it, else the exe's own folder */
+	/*
+	 * The install: where the program that started this one had it, else
+	 * the exe's own folder.
+	 */
 	snprintf(g_install, sizeof g_install, "%s",
 		 getenv("XIV_INSTALL") ? getenv("XIV_INSTALL") :
 					 dir_of(argv[1]));
 	vfs_mount(GAME_DIR_GUEST, g_install);
 	{
-		/* "My Documents", shared with the game: My Games\FINAL FANTASY XIV holds the language,
-         * region, login cache and patch downloads */
+		/*
+		 * "My Documents", shared with the game. My Games\FINAL FANTASY
+		 * XIV holds the language, region, login cache and patch
+		 * downloads.
+		 */
 		char docs[1024];
 		const char *home = getenv("HOME");
 		snprintf(docs, sizeof docs,
@@ -301,9 +330,12 @@ int main(int argc, char **argv)
 	rt_set_native_handler(thunk_dispatch);
 	if (!pe_load(argv[1]))
 		return 1;
-	/* XIV_PATCH_CERT=<cert.der>: ffxivboot checks patch torrents' signatures against the X.509
-     * certificate in its BINARY resource 111, Square Enix's; the server's own (meteor-web
-     * PatchTool's patch_cert.der) goes in its place, the exe's code untouched */
+	/*
+	 * XIV_PATCH_CERT=<cert.der>: ffxivboot checks patch torrents'
+	 * signatures against the X.509 certificate in its BINARY resource
+	 * 111, Square Enix's. The server's own (meteor-web PatchTool's
+	 * patch_cert.der) goes in its place. The exe's code is untouched.
+	 */
 	if (!strcasecmp(base, "ffxivboot.exe") && getenv("XIV_PATCH_CERT")) {
 		size_t n = 0;
 		unsigned char *der =

@@ -1,9 +1,12 @@
-/* The platform layer on POSIX hosts (R3.1): arm64 macOS first, Linux as a by-product. See plat.h.
- *
- * Waiting on an address: macOS 14.4+ has os_sync_wait_on_address (the supported form of the
- * __ulock calls libc++ uses); Linux has futex. Address space: one PROT_NONE reservation; commit
- * is mprotect, decommit maps fresh zero pages over the range, as Win32's decommit + commit gives
- * zeroed memory back. */
+/*
+ * The platform layer on POSIX hosts (R3.1): arm64 macOS first, Linux as a
+ * by-product. See plat.h.
+ * - Waiting on an address: os_sync_wait_on_address on macOS 14.4+ (the
+ *   supported form of the __ulock calls libc++ uses), futex on Linux.
+ * - Address space: one PROT_NONE reservation. Commit is mprotect. Decommit
+ *   maps fresh zero pages over the range, because Win32's decommit then
+ *   commit gives zeroed memory back.
+ */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
@@ -41,7 +44,10 @@ void *plat_reserve(size_t size)
 	return p == MAP_FAILED ? NULL : p;
 }
 
-/* at exactly `at`, or NULL: a hint, never MAP_FIXED (which would replace whatever is mapped there) */
+/*
+ * At exactly `at`, or NULL. `at` is a hint, never MAP_FIXED, which would
+ * replace whatever is mapped there.
+ */
 void *plat_reserve_at(void *at, size_t size)
 {
 	void *p = mmap(at, size, PROT_NONE,
@@ -74,8 +80,10 @@ uint32_t plat_thread_id(void)
 	pthread_threadid_np(NULL, &id);
 	return (uint32_t)id;
 #else
-	/* gettid is a system call, and the runtime asks often (on Android it was a tenth of the game's
-     * time in the world): once a thread */
+	/*
+	 * gettid is a system call and the runtime asks often (a tenth of the
+	 * game's time in the world on Android), so ask once per thread.
+	 */
 	static __thread uint32_t id;
 	if (!id)
 		id = (uint32_t)syscall(SYS_gettid);
@@ -110,8 +118,11 @@ int plat_thread_start(void (*fn)(void *), void *arg)
 		&a,
 		8u << 20); /* translated frames are large; Windows gives 1 MB+ and grows */
 #if defined(__APPLE__)
-	/* the game's threads are its frame: keep them on the performance cores (the default QoS lets
-     * the scheduler put them on the efficiency cores, a fraction of the speed) */
+	/*
+	 * The game's threads set its frame rate, so keep them on the
+	 * performance cores. The default QoS lets the scheduler put them on
+	 * the much slower efficiency cores.
+	 */
 	pthread_attr_set_qos_class_np(&a, QOS_CLASS_USER_INTERACTIVE, 0);
 #endif
 	pthread_t t;

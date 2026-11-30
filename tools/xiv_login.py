@@ -4,23 +4,29 @@
                              [--signup] [--meteor|--bahamut|--kodama] [--game <FINAL FANTASY XIV folder>]
                              [-- extra xivboot args]
 
---bahamut signs in through Bahamut's JSON auth API (POST /api/v1/sessions on the auth service,
-e.g. --server http://127.0.0.1:8080); the session id it returns is the same 56 hex digits.
+Every route ends with a session id of 56 hex digits:
 
---meteor signs in through Project Meteor's PHP pages instead (--server is then the site root,
-e.g. http://127.0.0.1:8000): POST login/ answers with a page holding <x-sqexauth sid="<56 hex>">,
-and sign-up posts login_su/create_user.php.
+- Default: the sign-in Garlemald Client makes (client/src/login). POST the
+  account to the server's web front end, which redirects to
+  ffxiv://login_success?sessionId=<id>.
+- --bahamut: Bahamut's JSON auth API, POST /api/v1/sessions on the auth
+  service (e.g. --server http://127.0.0.1:8080).
+- --meteor: Project Meteor's login pages (--server is the site root, e.g.
+  http://127.0.0.1:8000). The PHP site answers POST login/ with a page
+  holding <x-sqexauth sid="<id>">; sign-up posts login_su/create_user.php.
+  Without the PHP pages, Project-Meteor-Web's forms at the retail paths
+  (account/content/ffxivlogin, account/content/signup) are used.
+- --kodama: the retail login route of a Kodama-style login service
+  (--server is its root, e.g. http://<host>:17741). POST
+  /oauth/ffxiv/login/login.send with sqexid and password answers
+  window.external.user("login=auth,ok,sid,<id>,...") or
+  "login=auth,ng,err,<message>". Make accounts in a browser at
+  <server>/oauth/oa/registligt.
 
---kodama signs in through the retail login route a Kodama-style login service answers (--server is
-then its root, e.g. http://<host>:17741): POST /oauth/ffxiv/login/login.send with sqexid and
-password answers with window.external.user("login=auth,ok,sid,<56 hex>,..."), or
-"login=auth,ng,err,<message>". Accounts are made in a browser at <server>/oauth/oa/registligt.
-
-The same sign-in Garlemald Client makes (client/src/login): POST the account to the server's
-web front end, which answers with a redirect to ffxiv://login_success?sessionId=<56 hex>. That
-session id becomes the game's launch argument (tools/xiv_args.py, keyed to the tick count the host
-starts the game's clock at), and the lobby host name goes where the client patches it. The
-password is asked for on the terminal (or XIV_PASSWORD) and sent only to --server.
+The session id becomes the game's launch argument (tools/xiv_args.py,
+keyed to the tick count the host starts the game's clock at). The lobby
+host name goes where the client patches it. The password is read from the
+terminal (or XIV_PASSWORD) and sent only to --server.
 """
 import argparse
 import getpass
@@ -166,11 +172,15 @@ def main():
     ap.add_argument('--lobby', default='127.0.0.1', help="the lobby server's host name (19 characters at most)")
     ap.add_argument('--user')
     ap.add_argument('--signup', action='store_true', help='create the account first')
-    ap.add_argument('--bahamut', action='store_true', help="sign in through Bahamut's auth API (--server is then its auth URL, e.g. http://127.0.0.1:8080)")
+    ap.add_argument('--bahamut', action='store_true',
+                    help="sign in through Bahamut's auth API (--server is its "
+                    'auth URL, e.g. http://127.0.0.1:8080)')
     ap.add_argument('--meteor', action='store_true',
                     help="sign in through Project Meteor's login pages "
                     '(PHP or Project-Meteor-Web)')
-    ap.add_argument('--kodama', action='store_true', help="sign in through the retail login route (--server is then its root, e.g. http://<host>:17741)")
+    ap.add_argument('--kodama', action='store_true',
+                    help='sign in through the retail login route (--server '
+                    'is its root, e.g. http://<host>:17741)')
     ap.add_argument('--game', default=DEFAULT_GAME, help='the FINAL FANTASY XIV folder')
     ap.add_argument('--tick', type=lambda s: int(s, 0), default=xiv_args.DEFAULT_TICK)
     ap.add_argument('--print', action='store_true', help='print the session id and argument; do not start the game')
@@ -187,7 +197,8 @@ def main():
         return
     env = dict(os.environ, XIV_ARGS=arg, XIV_TICK=hex(a.tick), XIV_LOBBY=a.lobby)
     exe = os.path.join(a.game, 'ffxivgame.exe')
-    # the app bundle's copy when there is one (macOS Game Mode wants a bundled game)
+    # The app bundle's copy when there is one: macOS Game Mode wants a
+    # bundled game.
     boot = os.path.join(ROOT, 'build', 'FINAL FANTASY XIV.app', 'Contents', 'MacOS', 'xivboot')
     if not os.path.exists(boot):
         boot = os.path.join(ROOT, 'build', 'xivboot')

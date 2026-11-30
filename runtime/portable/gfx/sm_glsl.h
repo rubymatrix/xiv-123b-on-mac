@@ -1,8 +1,12 @@
-/* Direct3D 9 shader bytecode (vs/ps 2.0, 2.x, 3.0) to GLSL 450 for Vulkan, to be compiled to
- * SPIR-V with glslang. The parsing and the D3D9 semantics are sm_msl.c's; only the output language
- * and the interface layout differ. The types (SmInfo, SmOpts, SmAux, SmDecl and the usages) are
- * sm_msl.h's and mean the same here, so a back end fills SmOpts and SmAux exactly as gfx9_metal.m
- * does. Every function here has its own name, so both translators can be linked into one program.
+/*
+ * Direct3D 9 shader bytecode (vs/ps 2.0, 2.x, 3.0) to GLSL 450 for Vulkan,
+ * to be compiled to SPIR-V with glslang. Parsing and D3D9 rules are
+ * sm_msl.c's; only the output language and interface layout differ.
+ *
+ * The types (SmInfo, SmOpts, SmAux, SmDecl, the usages) are sm_msl.h's and
+ * mean the same here. A back end fills SmOpts and SmAux exactly as
+ * gfx9_metal.m does. Function names differ from sm_msl.c's, so both
+ * translators can link into one program.
  *
  * One call translates one shader into one GLSL source with main(). The Vulkan interface:
  *
@@ -41,26 +45,33 @@
  *                   translation. The game's shaders use TEXCOORD0-7, COLOR0-1, NORMAL0 and FOG0.
  *   pixel outputs   oC# is layout(location = #); oDepth is gl_FragDepth.
  *
- * Positions. D3D9 and Vulkan both take clip-space depth 0 to 1, so z passes through. D3D9 puts
- * pixel centres on integer coordinates and Vulkan, like Metal, on half-integers, so the vertex
- * shader moves x and y by SmAux.half_pixel * w as the Metal shaders do; that happens in D3D9's clip
- * space, so the host fills half_pixel exactly as gfx9_metal.m does (1/width, -1/height of the
- * viewport). Vulkan's clip space has y pointing down where D3D9's points up, so the vertex shader
- * then negates gl_Position.y. The image lands in the framebuffer the way D3D9 lays it out (row 0 at
- * the top, which is also v = 0 when a render target is sampled), the viewport is the D3D9 one with
- * a positive height, and no negative-height viewport is wanted. gl_FragCoord then matches D3D9's
- * window coordinates (vPos subtracts the half pixel back). Because the picture is D3D9's, so is the
- * winding seen in the framebuffer: D3D9's clockwise front faces are VK_FRONT_FACE_CLOCKWISE, and
- * D3DCULL_CW culls VK_CULL_MODE_FRONT_BIT, D3DCULL_CCW VK_CULL_MODE_BACK_BIT, as on Metal.
+ * Positions:
+ * - Depth: D3D9 and Vulkan both take clip-space z from 0 to 1, so z passes
+ *   through.
+ * - Pixel centres: D3D9 puts them on integer coordinates, Vulkan (like
+ *   Metal) on half-integers. The vertex shader moves x and y by
+ *   SmAux.half_pixel * w in D3D9's clip space, as on Metal, so the host fills
+ *   half_pixel as gfx9_metal.m does (1/width, -1/height of the viewport).
+ * - Y: Vulkan's clip space points y down, D3D9's up, so the vertex shader
+ *   then negates gl_Position.y. The image lands in the framebuffer as D3D9
+ *   lays it out (row 0 at the top, also v = 0 when a target is sampled).
+ *   The viewport is D3D9's, with a positive height; no negative-height
+ *   viewport is wanted.
+ * - gl_FragCoord matches D3D9's window coordinates (vPos subtracts the half
+ *   pixel back).
+ * - Winding is D3D9's too, as on Metal: clockwise front faces are
+ *   VK_FRONT_FACE_CLOCKWISE, D3DCULL_CW culls VK_CULL_MODE_FRONT_BIT and
+ *   D3DCULL_CCW culls VK_CULL_MODE_BACK_BIT.
  *
- * sRGB and blending are not in the shaders: as on Metal, a sampler with D3DSAMP_SRGBTEXTURE reads
- * through an sRGB view of the image. D3DRS_SRGBWRITEENABLE is not applied: gfx9_metal.m keys its
- * pipelines by it but draws to the plain target, and gfx9_vulkan.c does the same. The alpha test is
- * (SmOpts.alpha_func, SmAux.alpha_ref).
+ * sRGB and blending are not in the shaders. As on Metal, a sampler with
+ * D3DSAMP_SRGBTEXTURE reads through an sRGB view of the image.
+ * D3DRS_SRGBWRITEENABLE is not applied: both back ends key pipelines by it
+ * but draw to the plain target. The alpha test uses SmOpts.alpha_func and
+ * SmAux.alpha_ref.
  *
- * User clip planes write gl_ClipDistance[6], which wants the shaderClipDistance feature. Compiling
- * the vertex shaders with SM_NO_CLIP_DISTANCE defined (glslangValidator -DSM_NO_CLIP_DISTANCE)
- * leaves them out for a device without it.
+ * User clip planes write gl_ClipDistance[6], which needs the
+ * shaderClipDistance feature. For a device without it, compile vertex
+ * shaders with -DSM_NO_CLIP_DISTANCE to leave them out.
  *
  * Every vertex shader writes gl_PointSize (1, or its PSIZE), which Vulkan needs for point lists.
  */

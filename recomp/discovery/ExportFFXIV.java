@@ -1,13 +1,15 @@
 // Export the recompilation metadata for FINAL FANTASY XIV 1.23b ffxivgame.exe, in the format
-// recomp/recomp.py reads ("ffxi-recomp-meta/1"): every function's entry and body ranges, every
-// `jmp [reg*4 + table]` switch with its case targets, and the indirect jumps that are tail calls.
+// recomp/recomp.py reads ("ffxi-recomp-meta/1"):
+//   - every function's entry and body ranges;
+//   - every `jmp [reg*4 + table]` switch with its case targets;
+//   - the indirect jumps that are tail calls.
 //
-// This is Export.py and Switches.py in one Java post-script, because Ghidra 12 no longer runs
-// Jython scripts headless. It is read-only: switch bounds the analysis left unresolved are read
-// from the MSVC guard (cmp reg, N ; ja default ; [movzx reg, byte [reg + index]] ; jmp [reg*4 +
-// table]) and the cases are added to the metadata only, not to the Ghidra program.
+// A Java post-script, because Ghidra 12 runs no Jython scripts headless. It is read-only. For a
+// switch the analysis left unbounded, the bound comes from the MSVC guard (cmp reg, N ; ja
+// default ; [movzx reg, byte [reg + index]] ; jmp [reg*4 + table]). Those cases go into the
+// metadata only, not into the Ghidra program.
 //
-// Addresses and shapes only: no bytes of the game image are written.
+// The output holds addresses and shapes only, no bytes of the game image.
 //
 // Args: <out.json> <sha256 of ffxivgame.exe> <build label>
 //

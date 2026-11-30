@@ -1,5 +1,10 @@
-/* Compiles .metal files with the Metal framework's runtime compiler (newLibraryWithSource), as
- * the game's back end does, and prints the failures.  usage: build/metal_compile <files...> */
+/*
+ * Compiles .metal files with the Metal framework's runtime compiler
+ * (newLibraryWithSource), as the game's back end does, and prints the
+ * failures.
+ *
+ *   build/metal_compile <files...>
+ */
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 #include <stdio.h>

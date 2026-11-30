@@ -1,10 +1,10 @@
-/* The sign-in both screens share. See signin_core.h. */
+/* Sign-in code shared by the iOS and macOS screens. See signin_core.h. */
 #import <Security/Security.h>
 #import "signin_core.h"
 
 static NSString *const kService = @"FINAL FANTASY XIV 1.23b sign-in";
 
-/* --- the password in the keychain: one per login page and username --------------------------- */
+/* The password in the keychain: one per login page and username. */
 static NSDictionary *key_query(NSString *login, NSString *user)
 {
 	return @{
@@ -41,7 +41,10 @@ void signin_key_save(NSString *login, NSString *user, NSString *password)
 	SecItemAdd((__bridge CFDictionaryRef)q, NULL);
 }
 
-/* a form field's value: everything but letters, digits and -._~ percent-encoded (a password's & = +) */
+/*
+ * Percent-encodes a form field's value: everything but letters, digits
+ * and -._~, so a password's & = + survive.
+ */
 static NSString *form_value(NSString *v)
 {
 	NSCharacterSet *keep = [NSCharacterSet
@@ -118,7 +121,7 @@ void signin_keep(NSString *user, NSString *password, BOOL remember)
 		signin_key_save(login, user, remember ? password : nil);
 }
 
-/* the first group of a pattern's first match in text, or nil */
+/* The first group of the pattern's first match in text, or nil. */
 static NSString *first_match(NSString *text, NSString *pattern)
 {
 	NSRegularExpression *re = [NSRegularExpression
@@ -146,7 +149,7 @@ void signin_post(NSString *server, NSString *user, NSString *password,
 	NSURL *url = login ? [NSURL URLWithString:login] : nil;
 	if (!url) {
 		dispatch_async(dispatch_get_main_queue(), ^{
-			done(nil, @"The server address is not an address.");
+			done(nil, @"That server address is not valid.");
 		});
 		return;
 	}
@@ -178,14 +181,17 @@ void signin_post(NSString *server, NSString *user, NSString *password,
 				  ;
 			  else if (err)
 				  why = err.localizedDescription;
-			  else if (code ==
-				   200) /* the form again: the server's message in its error element, when it has one */
+			  /*
+			   * A 200 without the tag is the form again. Its error
+			   * element holds the server's message, if any.
+			   */
+			  else if (code == 200)
 				  why = first_match(text, @"id=\"?err\"?[^>]*>\\s*([^<]*[^<\\s])") ?:
 						@"The server did not sign you in. Check your username and password.";
 			  else
 				  why = [NSString
 					  stringWithFormat:
-						  @"The login page answered something else (HTTP %ld).",
+						  @"The login page gave an unexpected answer (HTTP %ld).",
 						  (long)code];
 			  dispatch_async(dispatch_get_main_queue(), ^{
 				  done(sid, why);

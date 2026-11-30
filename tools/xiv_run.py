@@ -1,18 +1,21 @@
-"""Start one of FINAL FANTASY XIV's programs as its native build, and build the others in the background
-as the patches bring them.
+"""Start one of FINAL FANTASY XIV's programs as its native build.
+
   python3 tools/xiv_run.py <ffxivboot|ffxivlogin|ffxivupdater|ffxivgame> <the install's exe> [argument]
   python3 tools/xiv_run.py --watch <install folder>
 
-FINAL FANTASY XIV.app starts ffxivboot through this, and the programs start each other through it
-(host/xivexe.c). Each build of a program has its own address map in recomp/meta/; a program is translated
-and compiled for the exe the install has now (minutes, once per build). ffxivgame is xivboot
+FINAL FANTASY XIV.app starts ffxivboot through this, and the programs start
+each other through it (host/xivexe.c). Each build of a program has its own
+address map in recomp/meta/. A program is translated and compiled for the
+exe the install has now (minutes, once per build). ffxivgame is xivboot
 (tools/build_posix.py xivboot), given its argument through XIV_ARGS.
 
-The first start also starts a watcher (--watch) for the install: while the programs run, it builds
-each exe the patches bring or replace as soon as it has settled - the patched ffxivupdater while
-ffxivboot downloads the game's patches, ffxivlogin and ffxivgame while the updater applies them - so
-each is ready by the time it is started. Builds run one at a time (build/build.lock); a program
-whose build is under way waits for it.
+The first start also starts a watcher (--watch) for the install. While the
+programs run, it builds each exe the patches bring or replace, once the
+file has settled:
+- the patched ffxivupdater while ffxivboot downloads the game's patches;
+- ffxivlogin and ffxivgame while the updater applies them.
+So each is ready by the time it starts. Builds run one at a time
+(build/build.lock); a program whose build is under way waits for it.
 """
 import fcntl
 import os
@@ -39,8 +42,11 @@ def tick():
 
 
 def restamp(arg, made):
-    """A sqex argument made at tick `made`, stamped with now: the programs take one only within a
-    minute of its T (ffxivboot, ffxivlogin), and a build takes longer"""
+    """Restamps a sqex argument made at tick `made` with the current tick.
+
+    ffxivboot and ffxivlogin accept one only within a minute of its T, and a
+    build takes longer.
+    """
     import xiv_args
     if not arg.startswith('sqex000'):
         return arg
@@ -70,8 +76,11 @@ def current(name, exe):
 
 
 def buildable(name, exe):
-    """whether recomp/meta/ has an address map for this exe (the patches bring builds that are only steps
-    on the way to 1.23b: those are not built)"""
+    """Whether recomp/meta/ has an address map for this exe.
+
+    Some builds the patches bring are only steps on the way to 1.23b; those
+    have no map and are not built.
+    """
     if name == 'ffxivgame':
         with open(os.path.join(ROOT, build_posix.META)) as f:
             return build_posix.sha256(exe) in f.read(4096)
@@ -83,8 +92,11 @@ def buildable(name, exe):
 
 
 def progress_window(what):
-    """tools/xiv_progress.m, built here the first time: a window with the build's steps and a bar,
-    fed the build's progress lines (None when it cannot be shown)"""
+    """Opens tools/xiv_progress.m, building it the first time.
+
+    It is a window with the build's steps and a bar, fed the build's
+    progress lines. Returns None when it cannot be shown.
+    """
     src = os.path.join(HERE, 'xiv_progress.m')
     binary = os.path.join(ROOT, 'build', 'bin', 'xiv_progress')
     if not os.path.exists(binary) or os.path.getmtime(binary) < os.path.getmtime(src):
@@ -98,8 +110,11 @@ def progress_window(what):
 
 
 def build(name, exe):
-    """build the program for this exe, after any build under way (one at a time); nothing to do
-    when that build was this one"""
+    """Builds the program for this exe, after any build under way.
+
+    Builds run one at a time. Does nothing when the build under way was this
+    one.
+    """
     os.makedirs(os.path.dirname(BUILD_LOCK), exist_ok=True)
     with open(BUILD_LOCK, 'w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -132,8 +147,11 @@ def build(name, exe):
 
 
 def chain_running(install):
-    """whether one of the programs runs (the watcher's reason to keep going): by name, as the
-    updater runs from the downloads folder, not the install; or a build or start for this install"""
+    """Whether one of the programs runs, the watcher's reason to keep going.
+
+    Matches by name, since the updater runs from the downloads folder, not
+    the install. A build or start for this install also counts.
+    """
     out = subprocess.run(['ps', '-axo', 'pid=,args='], capture_output=True, text=True).stdout
     for line in out.splitlines():
         pid, _, args = line.strip().partition(' ')
@@ -146,8 +164,11 @@ def chain_running(install):
 
 
 def watch(install):
-    """--watch: build each program the install has an exe for, once that exe has settled (the
-    updater writes it in pieces), while the programs run; stop two minutes after they all end"""
+    """--watch: builds each program the install has an exe for.
+
+    Waits until each exe has settled (the updater writes it in pieces).
+    Runs while the programs run, and stops two minutes after they all end.
+    """
     with open(WATCH_LOCK, 'w') as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

@@ -1,15 +1,19 @@
-/* Win32 fibers (kernel32 ConvertThreadToFiber, CreateFiber(Ex), SwitchToFiber, DeleteFiber) for
- * FINAL FANTASY XIV's job system.
+/*
+ * Win32 fibers (kernel32 ConvertThreadToFiber, CreateFiber(Ex),
+ * SwitchToFiber, DeleteFiber) for FINAL FANTASY XIV's job system.
  *
- * A fiber is a real one: its own guest state (registers, guest stack) and its own host stack, and
- * SwitchToFiber swaps the host's callee-saved registers and stack pointer (fiber_swap, below) on
- * the calling thread, as Windows does. The game switches tens of thousands of times a second;
- * fibers as host threads handing over to each other cost two scheduler round trips each.
+ * Each fiber has its own guest state (registers, guest stack) and its own
+ * host stack. As on Windows, SwitchToFiber swaps the host's callee-saved
+ * registers and stack pointer on the calling thread (fiber_swap, below).
+ * The game switches tens of thousands of times a second, so host threads
+ * handing over to each other (two scheduler round trips) are too slow.
  *
- * A fiber runs with the identity of the thread it runs on: its TEB (fs:), TLS slots and thread id
- * are taken from the switching thread. Like Windows, a switch saves the leaving fiber's exception
- * list and stack bounds from the TEB and loads the target's, and keeps the current fiber at
- * TEB+0x10 (GetCurrentFiber; the fiber object's first dword is its parameter, GetFiberData).
+ * A fiber takes the identity of the thread it runs on: TEB (fs:), TLS
+ * slots and thread id. Like Windows, a switch:
+ * - saves the leaving fiber's exception list and stack bounds from the
+ *   TEB and loads the target's;
+ * - keeps the current fiber at TEB+0x10 (GetCurrentFiber). The fiber
+ *   object's first dword is its parameter (GetFiberData).
  */
 #include <stdlib.h>
 #include <string.h>
@@ -37,9 +41,12 @@ typedef struct Fiber {
 
 #define HOST_STACK (4u << 20)
 
-/* fiber_swap(save, load): saves the callee-saved registers on this stack and its pointer at *save,
- * then resumes the stack at load. A new fiber's stack is made to resume in fiber_trampoline, which
- * calls xiv_fiber_entry(the Fiber in x19). */
+/*
+ * fiber_swap(save, load) saves the callee-saved registers on this stack
+ * and the stack pointer at *save, then resumes the stack at load. A new
+ * fiber's stack resumes in fiber_trampoline, which calls xiv_fiber_entry
+ * with the Fiber in x19.
+ */
 void fiber_swap(void **save, void *load);
 /* C names in assembly: Mach-O prefixes an underscore, ELF (Linux, Android) does not */
 #if defined(__APPLE__)
@@ -78,10 +85,13 @@ static Fiber *fiber(uint32_t p)
 
 static Fiber *fiber_new(uint32_t param, uint32_t start)
 {
-	/* DeleteFiber keeps the slot (the game may still read the deleted object), so once every slot
-     * has been used, take one whose fiber was deleted and has stopped. The old guest object stays
-     * readable but no longer resolves (fiber() checks guest == p). Without this the job system's
-     * fiber churn ran the table out after ~40 minutes of play. */
+	/*
+	 * DeleteFiber keeps the slot, since the game may still read the
+	 * deleted object. Once every slot is used, reuse one whose fiber was
+	 * deleted and has stopped. The old guest object stays readable but no
+	 * longer resolves (fiber() checks guest == p). Without reuse, the job
+	 * system fills the table after about 40 minutes of play.
+	 */
 	for (int pass = 0; pass < 2; ++pass)
 		for (uint32_t i = 1; i < MAX_FIBERS; ++i)
 			if (!g_fibers[i] ||
@@ -251,8 +261,11 @@ static void sh_DeleteFiber(Guest *g)
 		f->started =
 			0; /* the object stays valid for the game's reads */
 	}
-	/* Windows frees a deleted fiber's stack. Kept, each fiber the job system made held 1 MB of the
-     * guest window until CreateFiber found no room left and the new fiber ran on address 0. */
+	/*
+	 * Windows frees a deleted fiber's stack, and so must we. Otherwise each
+	 * job-system fiber holds 1 MB of the guest window, until CreateFiber
+	 * finds no room and the new fiber runs at address 0.
+	 */
 	if (f && !f->running && f->start && f->gt) {
 		gwin_release(f->gt->stack_lo);
 		free(f->gt);

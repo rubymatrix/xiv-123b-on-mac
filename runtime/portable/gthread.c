@@ -11,21 +11,28 @@ static RT_TLS GThread *t_self;
 static RT_TLS int t_held;
 static RT_TLS int t_noyield;
 
-/* --- the guest lock: a FIFO ticket lock with a quantum (bridge.c has the history) ----------- */
+/* --- the guest lock: a FIFO ticket lock with a quantum */
 static volatile uint32_t g_next_ticket, g_now_serving;
 static uint64_t g_acquired_at;
-/* How long a thread keeps the lock while others wait. The game thread (the one that called gt_init,
- * which runs GameStart) keeps it longest: each time it yields it waits out every other waiting
- * thread's turn, which on slow cores (an Xbox One's) was 15% of its time with equal turns. */
+/*
+ * How long a thread keeps the lock while others wait. The game thread
+ * (the one that called gt_init, which runs GameStart) keeps it longest.
+ * Each time it yields it waits out every other thread's turn. With equal
+ * turns, that cost it 15% of its time on slow cores (an Xbox One's).
+ */
 #define QUANTUM_NS 1000000ull
 #define GAME_QUANTUM_NS 8000000ull
 static RT_TLS uint64_t t_quantum_ns;
 
-/* Parallel guest execution (default; XIV_SERIAL=1 turns it off): translated code runs without the
- * guest lock, on as many host threads as the game has; the lock is held only while a shim (host
- * code) runs (thunk_dispatch), and released while a shim calls back into the guest (call). Atomic
- * guest instructions are real atomics (recomp/x86c.py), as are the Interlocked and critical
- * section shims, which run without the lock. */
+/*
+ * Parallel guest execution (default; XIV_SERIAL=1 turns it off).
+ * - Translated code runs without the guest lock, on as many host threads
+ *   as the game has.
+ * - The lock is held only while a shim (host code) runs (thunk_dispatch),
+ *   and released while a shim calls back into the guest (call).
+ * - Atomic guest instructions are real atomics (recomp/x86c.py). So are
+ *   the Interlocked and critical section shims, which run without the lock.
+ */
 int gt_parallel = 1;
 uint32_t rt_flag_lo, rt_flag_hi; /* guest.h REGS_STORE_CUT (bisecting) */
 static RT_TLS uint64_t
@@ -41,11 +48,14 @@ static struct {
 } g_holders[HOLDERS];
 static RT_TLS int t_holder = -1;
 
-/* Each ticket waits on its own slot (ticket % LOCK_SLOTS): an unlock wakes the one thread whose
- * turn it is, not every waiter, and only when that thread is asleep. Waiters spin on the CPU's
- * yield hint for a few microseconds first (most handoffs land within it), never sched_yield: with a
- * dozen guest threads queued, waking them all and their yield storms were most of the process's
- * time in busy scenes. */
+/*
+ * Each ticket waits on its own slot (ticket % LOCK_SLOTS). An unlock wakes
+ * only the thread whose turn it is, and only if it is asleep.
+ * - Waiters first spin on the CPU's yield hint for a few microseconds;
+ *   most handoffs land within that.
+ * - Never sched_yield. With a dozen guest threads queued, waking them all
+ *   and their yield storms took most of the process's time in busy scenes.
+ */
 #define LOCK_SLOTS 64
 static struct {
 	volatile uint32_t gen, sleepers;
@@ -61,10 +71,12 @@ static inline void cpu_relax(void)
 #endif
 }
 
-/* Lock statistics and the serial-mode quantum need the clock and shared counters on every lock and
- * unlock: in parallel mode, with shims taking the lock millions of times a second, those clock
- * reads and cache-line round trips were a fifth of the render thread. Only XIV_LOCKLOG/XIV_PROF
- * (or serial mode) pay for them. */
+/*
+ * Lock statistics and the serial-mode quantum read the clock and shared
+ * counters on every lock and unlock. In parallel mode shims take the lock
+ * millions of times a second, and that cost a fifth of the render thread.
+ * So only XIV_LOCKLOG, XIV_PROF or serial mode pay for them.
+ */
 static int g_lockstats = -1;
 static inline int lockstats(void)
 {
@@ -127,8 +139,11 @@ uint64_t gt_out_ns(void)
 	return t_out_ns;
 }
 
-/* Passing the held lock to another host thread without releasing it (a fiber switch: on Windows
- * it never leaves the thread, so it must not queue behind every other thread for the lock). */
+/*
+ * Passes the held lock to another host thread without releasing it. On a
+ * fiber switch Windows never leaves the thread, so the switch must not
+ * queue behind every other thread for the lock.
+ */
 static uint64_t g_handoff_quantum;
 
 void gt_handoff_out(void)
@@ -199,9 +214,12 @@ void gt_noyield(int on)
 	t_noyield += on ? 1 : -1;
 }
 
-/* Called at every loop's back edge. The clock is read only every 32nd call while another thread
- * waits: reading it at each was 8% of the game thread's time where the clock is slow (a virtual
- * machine's QueryPerformanceCounter), and 32 back edges are far shorter than the quantum. */
+/*
+ * Called at every loop's back edge. While another thread waits, the clock
+ * is read only every 32nd call. Reading it every time cost 8% of the game
+ * thread where the clock is slow (a virtual machine's
+ * QueryPerformanceCounter). 32 back edges are far shorter than a quantum.
+ */
 static void yield_if_due(void)
 {
 	static RT_TLS unsigned t_skip;
@@ -213,8 +231,11 @@ static void yield_if_due(void)
 	gt_lock();
 }
 
-/* 2 ms: long enough to keep the render thread off the lock's queue most of a frame, short enough
- * that the logic thread (the interface's animations) is not held back a whole tick */
+/*
+ * 2 ms keeps the render thread off the lock's queue for most of a frame,
+ * without holding back the logic thread (the interface's animations) for
+ * a whole tick.
+ */
 void gt_set_long_quantum(void)
 {
 	t_quantum_ns = 2000000ull;
@@ -242,8 +263,11 @@ static void give_static_tls(uint32_t teb)
 	wr32(teb + 0x2C, slots);
 }
 
-/* Both also apply to the calling thread when its guest state already exists (the host's main
- * thread may have run the runtime's own startup before the image was mapped). */
+/*
+ * Both also apply to the calling thread if its guest state already exists.
+ * The host's main thread may run the runtime's startup before the image is
+ * mapped.
+ */
 void gt_set_peb(uint32_t peb)
 {
 	g_peb = peb;
@@ -361,9 +385,12 @@ static uint32_t call(uint32_t fn, int regs, uint32_t ecx, uint32_t edx,
 	if (let_go)
 		gt_unlock();
 	Guest *g = &t->g;
-	/* A call nested inside a shim (a window procedure, say) builds below the suspended call's
-     * stack pointer; the whole Guest is restored afterwards except the x87 control word, which
-     * is per-thread state the callee may legitimately change. */
+	/*
+	 * A call nested inside a shim (a window procedure, say) builds below
+	 * the suspended call's stack pointer. Afterwards the whole Guest is
+	 * restored except the x87 control word: that is per-thread state the
+	 * callee may change.
+	 */
 	Guest saved = *g;
 	uint32_t sp = g->esp - 4u * nargs;
 	for (unsigned i = 0; i < nargs; ++i)
@@ -377,8 +404,11 @@ static uint32_t call(uint32_t fn, int regs, uint32_t ecx, uint32_t edx,
 		g->ecx = ecx;
 	if (regs >= 2)
 		g->edx = edx;
-	/* any guest function pointer: a translation, or a thunk to a shim (a method of our own gamecore
-     * object, say) - exactly as guest code's own indirect calls resolve */
+	/*
+	 * Any guest function pointer: a translation, or a thunk to a shim (a
+	 * method of our own gamecore object, say). It resolves exactly as the
+	 * guest's own indirect calls do.
+	 */
 	rt_call_indirect(g, fn);
 	if (let_go)
 		gt_lock();

@@ -64,7 +64,7 @@ each test's folders for a look afterwards.
 
 ## Not covered yet
 
-- **Rollback and stopping at an older version**: not on this branch yet.
+- **Rollback and stopping at an older version**: not built yet.
 - **Dropping a disc image on the window**: a native drag-and-drop no script can make; the file
   picker path is covered.
 - **The launcher's own update** past the check: release builds only, and it needs a signed release.

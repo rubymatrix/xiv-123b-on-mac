@@ -1,10 +1,19 @@
-/* The iOS app's icon from the Mac's (tools/build_ios.py): a picture (the .icns build_posix.py makes
- * from the player's ffxivboot.exe) cropped to what is not transparent, drawn on opaque white at
- * INSET of the 1024x1024 PNG an asset catalog takes, centred. iOS masks the icon to its own rounded
- * shape (cutting the tile's frame if it reached the edge) and would fill transparent corners black.
- * With --art: the illustration alone, without the logo under it (a square of the 256-pixel tile, ART_*
- * as fractions of the picture), filling the icon; it sits on white, so iOS's mask only cuts white.
- *   ios_icon <picture> <out.png> [--art] */
+/*
+ * Makes the iOS app's icon from the Mac's (tools/build_ios.py).
+ *
+ * The picture is the .icns that build_posix.py makes from the player's
+ * ffxivboot.exe. It is cropped to its non-transparent part and drawn
+ * centred, at INSET, on opaque white in the 1024x1024 PNG an asset
+ * catalog takes. White matters: iOS masks the icon to its own rounded
+ * shape, which would cut the tile's frame if it reached the edge, and
+ * fills transparent corners with black.
+ *
+ * With --art, the icon is the illustration alone, without the logo under
+ * it: a square of the 256-pixel tile (ART_* as fractions of the picture)
+ * that fills the icon. It sits on white, so iOS's mask only cuts white.
+ *
+ *   ios_icon <picture> <out.png> [--art]
+ */
 #import <CoreGraphics/CoreGraphics.h>
 #import <Foundation/Foundation.h>
 #import <ImageIO/ImageIO.h>

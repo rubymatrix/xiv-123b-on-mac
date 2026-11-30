@@ -1,5 +1,6 @@
-/* The small Win32 surface FINAL FANTASY XIV 1.23b reaches beyond kernel32: what each call is for
- * in the game decides how much of it there is here.
+/*
+ * The small part of Win32 that FINAL FANTASY XIV 1.23b uses beyond
+ * kernel32. Each shim does only as much as the game needs from that call.
  *
  *   crypt32 / wintrust   the client checks its own Authenticode signature: the image is trusted
  *                        (WinVerifyTrust succeeds) and has no embedded signer to read.
@@ -462,8 +463,11 @@ static void sh_ImmDisableTextFrameService(Guest *g)
 {
 	RET(1, 1);
 }
-/* ImmAssociateContext(hwnd, himc): the game gives its window a context while one of its text fields
- * (the chat line) has the keyboard, and none otherwise (many times a second) */
+/*
+ * ImmAssociateContext(hwnd, himc): the game gives its window a context
+ * while one of its text fields (the chat line) has the keyboard, and none
+ * otherwise. It calls this many times a second.
+ */
 void user32_text_field(uint32_t hwnd, int on); /* user32.c */
 static void sh_ImmAssociateContext(Guest *g)
 {

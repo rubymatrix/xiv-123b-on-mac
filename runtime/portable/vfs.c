@@ -122,8 +122,11 @@ int vfs_full_path(const char *guest, char *out, size_t n)
 	return join(out, n, g_cwd, guest);
 }
 
-/* Guest strings are code page 1252: bytes 0x80-0xFF become their Unicode code points in UTF-8
- * (the 0x80-0x9F block of 1252 is not special-cased yet, as in k32.c). */
+/*
+ * Guest strings are code page 1252: bytes 0x80-0xFF become their Unicode
+ * code points in UTF-8. As in k32.c, 1252's 0x80-0x9F block is not
+ * special-cased.
+ */
 static int to_utf8(const char *in, char *out, size_t n)
 {
 	size_t o = 0;
@@ -143,12 +146,16 @@ static int to_utf8(const char *in, char *out, size_t n)
 	return 1;
 }
 
-/* --- case on case-sensitive hosts ----------------------------------------------------------------
- * Windows paths are case-insensitive and the game asks for names in its own case (4e.dat for the
- * patch's 4E.DAT). On a case-sensitive host each component that is not there as asked is looked
- * up in its folder ignoring case. Resolved paths are kept, so a file the game opens again costs one
- * lookup; a path that does not resolve is left as asked (a file being made, or one that is not
- * there), and is not kept: it may exist later. */
+/*
+ * --- case on case-sensitive hosts
+ *
+ * Windows paths ignore case, and the game asks for names in its own case
+ * (4e.dat for the patch's 4E.DAT). On a case-sensitive host, a component
+ * not found as asked is looked up in its folder ignoring case.
+ * - Resolved paths are kept, so reopening a file costs one lookup.
+ * - A path that does not resolve (a file being made, or a missing one)
+ *   stays as asked and is not kept: it may exist later.
+ */
 #if !defined(_WIN32)
 #define CASE_SLOTS 8192
 static struct {

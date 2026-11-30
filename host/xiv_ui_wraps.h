@@ -1,4 +1,7 @@
-/* Sqwt Timeline-family vtable methods the host watches (XIV_ANIMLOG): name, entry. tools/build_posix.py reads it. */
+/*
+ * Sqwt Timeline-family vtable methods the host watches for XIV_ANIMLOG,
+ * as ANIM(name, entry). tools/build_posix.py reads this file.
+ */
 ANIM(a776340, 0x776340) /* Timeline_20 */
 ANIM(a910a10, 0x910a10) /* Timeline_8 */
 ANIM(a910ab0, 0x910ab0) /* Timeline_9 */

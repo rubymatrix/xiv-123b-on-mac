@@ -1,12 +1,19 @@
-/* The Mac app opened from Finder (host/xivboot.c calls mac_launch first): the game folder, and the
- * sign-in window when nothing gave the launch argument.
+/*
+ * The Mac app opened from Finder. host/xivboot.c calls mac_launch first.
+ * It finds the game folder and, when nothing gave the launch argument,
+ * shows the sign-in window.
  *
- * The game folder: the app's defaults (xiv.game, which the installer writes), else chosen once with
- * a folder panel and kept. The sign-in: username, password, Remember password and Sign In in a
- * window; the server (and the lobby, when it is another host) in a dialog behind the gear (opened by
- * itself on the first run). It posts as the iOS screen does (signin_core.m) and sets XIV_ARGS, XIV_TICK, XIV_SERVER_HOST
- * and XIV_LOBBY for the game. Started with arguments (tools/xiv_login.py, xivboot <exe> ...), nothing
- * here happens. */
+ * - Game folder: xiv.game in the app's defaults (the installer writes
+ *   it), else picked once with a folder panel and saved.
+ * - Sign-in window: username, password, Remember password and Sign In.
+ *   The server, and the lobby when it is on another host, sit in a dialog
+ *   behind the gear. That dialog opens by itself on the first run.
+ * - It posts like the iOS screen (signin_core.m) and sets XIV_ARGS,
+ *   XIV_TICK, XIV_SERVER_HOST and XIV_LOBBY for the game.
+ *
+ * Started with arguments (tools/xiv_login.py, xivboot <exe> ...), none of
+ * this runs.
+ */
 #import <AppKit/AppKit.h>
 #include <stdlib.h>
 #include <string.h>
@@ -143,13 +150,13 @@ static NSString *game_folder(void)
 	NSAlert *a = [NSAlert new];
 	a.messageText = @"Server";
 	a.informativeText =
-		@"The server's address (host, or host:port), from whoever runs it. The lobby is the same host unless they gave you another.";
+		@"Ask the server's owner for its address (host or host:port). Leave the lobby empty unless they gave you a different one.";
 	NSTextField *server =
 		[NSTextField textFieldWithString:signin_saved(@"xiv.server")];
 	server.placeholderString = @"Server address, e.g. 203.0.113.5";
 	NSTextField *lobby =
 		[NSTextField textFieldWithString:signin_saved(@"xiv.lobby")];
-	lobby.placeholderString = @"Lobby, if another host (optional)";
+	lobby.placeholderString = @"Lobby host, if different (optional)";
 	NSStackView *fields = [NSStackView stackViewWithViews:@[server, lobby]];
 	fields.orientation = NSUserInterfaceLayoutOrientationVertical;
 	fields.frame = NSMakeRect(0, 0, 300, 56);
@@ -213,13 +220,16 @@ static NSString *game_folder(void)
 
 @end
 
-/* Called first in xivboot's main on the Mac. Opened with no arguments (from Finder): the game folder
- * becomes the arguments and, unless XIV_ARGS is set, the sign-in window gives the launch argument.
- * Returns 0 when the player closed the window or chose no folder: the app quits. */
+/*
+ * Called first in xivboot's main on the Mac. Opened with no arguments
+ * (from Finder), the game folder becomes the arguments. Unless XIV_ARGS
+ * is set, the sign-in window then gives the launch argument. Returns 0,
+ * and the app quits, when the player closed the window or chose no folder.
+ */
 int mac_launch(int *argc, char ***argv)
 {
 	if (*argc >= 2)
-		return 1; /* started with an exe (xiv_login.py, a terminal): as before */
+		return 1; /* started with an exe (xiv_login.py, a terminal) */
 	@autoreleasepool {
 		[NSApplication sharedApplication];
 		[NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];

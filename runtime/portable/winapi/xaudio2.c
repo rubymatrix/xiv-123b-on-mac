@@ -545,11 +545,17 @@ static void pass(uint32_t n, uint32_t out_rate)
 		ecb(1);
 }
 
-/* The speakers set the pace: each pass tops the device's queue up to ~60 ms (~80 ms on Android, where
- * a busy or warm phone held the thread up past 40 and the sound clicked; on the Mac 40 still popped now
- * and then, while the game compiled shaders or loaded). A queue found empty is logged: a pop. With no device the clock runs on
- * the wall clock instead. (A high priority for it cost the Pixel 6a a fifth of its frame rate: the mixing
- * is busy, and took the fast cores from the game's threads.) */
+/*
+ * The speakers set the pace: each pass tops the device's queue up to
+ * ~60 ms, ~80 ms on Android. With no device the mixer runs on the wall
+ * clock. A queue found empty is logged: the player heard a pop.
+ *  - Less than that clicks: a busy or warm phone holds the thread up past
+ *    40 ms, and on the Mac 40 ms pops while the game compiles shaders or
+ *    loads.
+ *  - The thread keeps normal priority. A high one cost the Pixel 6a a
+ *    fifth of its frame rate: the mixing is busy and takes the fast cores
+ *    from the game's threads.
+ */
 static void audio_thread(void *arg)
 {
 	(void)arg;

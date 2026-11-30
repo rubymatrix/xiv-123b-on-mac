@@ -1,8 +1,16 @@
-/* The game's launch argument (tools/xiv_args.py, build()): " T =<tick> /LANG =en-us /REGION =2
- * /SERVER_UTC =1356916742 /SESSION_ID =<id>" and its NUL, Blowfish (ECB, key the 8 hex digits of
- * tick & ~0xFFFF) over the whole 8-byte blocks with each 32-bit word's bytes swapped before and
- * after (the game's little-endian halves), the tail left plain; base64 with - and _, as
- * sqex0002<that>!////. Blowfish is CommonCrypto's on Apple systems, blowfish.c elsewhere. */
+/*
+ * Builds the game's launch argument, as build() in tools/xiv_args.py does:
+ *
+ * - The text " T =<tick> /LANG =en-us /REGION =2 /SERVER_UTC =1356916742
+ *   /SESSION_ID =<id>" and its NUL.
+ * - Blowfish in ECB mode over the whole 8-byte blocks. The key is the 8 hex
+ *   digits of tick & ~0xFFFF. The bytes of each 32-bit word are swapped
+ *   before and after, because the game's halves are little-endian. The
+ *   tail stays plain.
+ * - Base64 with - and _, written as sqex0002<that>! and four slashes.
+ *
+ * Blowfish is CommonCrypto's on Apple systems and blowfish.c elsewhere.
+ */
 #include "xiv_args.h"
 
 #if defined(__APPLE__)

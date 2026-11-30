@@ -1,14 +1,21 @@
-/* The GLSL shader translator (runtime/portable/gfx/sm_glsl.c) over a folder of D3D9 shaders: each
- * .vs, .ps or .bin file of raw tokens becomes a .vert or .frag in the output folder, which
- * tools/sm_glsl_test.sh compiles to SPIR-V with glslangValidator. Prints the translation failures.
+/*
+ * Runs the GLSL shader translator (runtime/portable/gfx/sm_glsl.c) over a
+ * folder of D3D9 shaders. Each .vs, .ps or .bin file of raw tokens becomes a
+ * .vert or .frag in the output folder, which tools/sm_glsl_test.sh compiles
+ * to SPIR-V with glslangValidator. Prints the translation failures.
  *
  *   build/sm_glsl_test <folder> <out folder> [--opts]
  *
- * --opts also writes each shader with the options a draw can ask for, named <name>.opt.vert and
- * <name>.opt.frag: alpha test, every 2D sampler compared (shadow) and, in a second pixel variant,
- * read as depth values, every vertex input fed as an integer kind in turn, and an extra varying.
- * The pixel shaders' inputs are checked against the varying locations, and the vertex shaders'
- * outputs too, so that any pair links.
+ * --opts also writes each shader with the options a draw can ask for, as
+ * <name>.opt.vert and <name>.opt.frag:
+ *   - alpha test;
+ *   - every 2D sampler compared (shadow), and in a second pixel variant read
+ *     as depth values;
+ *   - every vertex input fed as an integer kind in turn;
+ *   - an extra varying.
+ *
+ * The pixel shaders' inputs and the vertex shaders' outputs are checked
+ * against the varying locations, so any pair links.
  */
 #include <dirent.h>
 #include <stdio.h>

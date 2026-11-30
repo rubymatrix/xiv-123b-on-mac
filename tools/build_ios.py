@@ -14,21 +14,28 @@
         the device build, signed (identity and profile found in the keychain and Xcode's profiles
         when not given), installed on a connected iPad or iPhone
 
-The same sources as build_posix.py's xivboot (PORTABLE, HOST, the translation in generated/ffxivgame)
-compiled for arm64 iOS into build/ios-<sdk>/ (the Mac's objects are not touched), with SDL3's UIKit
-tree (third_party/sdl3-ios) and platforms/ios/xivboot_ios.c as the entry; xivboot.c's main is renamed
-xivboot_main. The translation keeps ThinLTO. A simulator build is signed ad hoc. A device build needs
-a provisioning profile for the bundle id that allows the entitlements below; the ones it does not
-grant are dropped. The game folder goes in the app's Documents (UIFileSharingEnabled): see
-docs/platforms/ios-dev.md.
+It compiles the same sources as build_posix.py's xivboot (PORTABLE, HOST,
+the translation in generated/ffxivgame) for arm64 iOS into
+build/ios-<sdk>/, leaving the Mac's objects alone.
+- SDL3 comes from its UIKit tree (third_party/sdl3-ios).
+- platforms/ios/xivboot_ios.c is the entry; xivboot.c's main is renamed
+  xivboot_main.
+- The translation keeps ThinLTO.
+- A simulator build is signed ad hoc. A device build needs a provisioning
+  profile for the bundle id; entitlements below that it does not grant are
+  dropped.
+- The game folder goes in the app's Documents (UIFileSharingEnabled). See
+  docs/platforms/ios-dev.md.
 
---login-host <host> (repeatable; install and run take it too): the login server's host name or IP
-address. Its login page is plain http (/account/content/ffxivlogin), so App Transport Security lets
-plain http through to that host only (NSExceptionDomains), and to the local network; every other
-load keeps ATS's rules. Without it only a server on the local network can sign in.
+--login-host <host> (repeatable; install and run take it too) is the login
+server's host name or IP address. Its login page
+(/account/content/ffxivlogin) is plain http, so App Transport Security
+allows plain http to that host (NSExceptionDomains) and the local network
+only. Without it, only a server on the local network can sign in.
 
-XIV_IOS_GUEST_BASE=<hex>|none: the guest window's fixed host address (default build_posix.py's
-0x20000000000); none builds without RT_GUEST_FIXED (runtime/guest.h).
+XIV_IOS_GUEST_BASE=<hex>|none is the guest window's fixed host address
+(default: build_posix.py's 0x20000000000). none builds without
+RT_GUEST_FIXED (runtime/guest.h).
 """
 import argparse
 import concurrent.futures
@@ -53,7 +60,9 @@ APP_ID = 'local.xiv123b.anywhere'
 SDL = 'sdl3-ios'
 # M1 is the A14's core: every iPad with an M chip, and iPhone 12 and later
 CPU = '-mcpu=apple-a14'
-FRAMEWORKS = ['Metal', 'QuartzCore', 'Foundation', 'CoreText', 'CoreGraphics', 'UIKit', 'Security']  # Security: the sign-in's keychain  # CoreText: the touch controls' labels
+# Security: the sign-in's keychain. CoreText: the touch controls' labels.
+FRAMEWORKS = ['Metal', 'QuartzCore', 'Foundation', 'CoreText', 'CoreGraphics',
+              'UIKit', 'Security']
 WEAK_FRAMEWORKS = ['MetalFX']  # device builds only: the simulator's SDK has no MetalFX (gfx9_upscale_none.h)
 ENTITLEMENTS = {
     'com.apple.developer.kernel.extended-virtual-addressing': True,
@@ -103,8 +112,11 @@ class Target:
         self.ar = xcrun(sdk, '-f', 'ar')
 
     def compile(self, sources, group, extra, our_headers=True):
-        """Every source whose object is missing, older than its source or the newest runtime header,
-        or built with other flags (a key per object), in parallel; returns the objects."""
+        """Compiles stale sources in parallel and returns the objects.
+
+        A source is stale when its object is missing, older than it or the
+        newest runtime header, or built with other flags (a key per object).
+        """
         objdir = os.path.join(self.out, 'obj', group)
         os.makedirs(objdir, exist_ok=True)
         headers = build_posix.newest_header() if our_headers else 0  # a library's objects do not see ours
@@ -175,8 +187,11 @@ def needs_translation(src):
 
 
 def runtime_objs(t, without_game=False):
-    """the runtime, the host shims, xivboot.c (main renamed) and the iOS entry; and SDL.
-    without_game: leave out the sources that need the translation's headers"""
+    """Compiles the runtime, host shims, xivboot.c, the iOS entry and SDL.
+
+    xivboot.c's main is renamed. without_game leaves out the sources that
+    need the translation's headers.
+    """
     archive, inc, frameworks = t.library(SDL)
     ours = cflags() + inc
     sources = build_posix.PORTABLE + build_posix.HOST
@@ -249,10 +264,14 @@ def info_plist(t, hosts=()):
 
 
 def app_icon(t, bundle, exe):
-    """The Mac app's icon (ffxivboot.exe's, else ffxivgame.exe's: build_posix.exe_icns, from the
-    player's files at build time), its illustration without the logo, as the app's: platforms/ios/ios_icon.m
-    makes it a 1024x1024 opaque PNG,
-    actool compiles it into the bundle. Returns the Info.plist keys that name it; {} without one."""
+    """Makes the app's icon from the Mac app's icon.
+
+    The Mac icon is ffxivboot.exe's, else ffxivgame.exe's
+    (build_posix.exe_icns, from the player's files at build time).
+    platforms/ios/ios_icon.m turns its illustration, without the logo, into
+    a 1024x1024 opaque PNG, and actool compiles it into the bundle. Returns
+    the Info.plist keys that name it, or {} when there is no icon.
+    """
     folder = os.path.dirname(exe)
     source = next((p for p in (os.path.join(folder, 'ffxivboot.exe'), exe) if os.path.exists(p)), None)
     icns = os.path.join(t.out, 'AppIcon.icns')
@@ -332,8 +351,11 @@ def app(t, a):
 
 
 def find_profile(bundle_id):
-    """an unexpired iOS provisioning profile for bundle_id, newest first: one made for it, else a
-    team's wildcard (which grants none of ENTITLEMENTS: those need an App ID of their own)"""
+    """Finds an unexpired iOS provisioning profile for bundle_id, newest first.
+
+    One made for it wins; else a team's wildcard, which grants none of
+    ENTITLEMENTS (those need an App ID of their own).
+    """
     import datetime
     found = []
     for d in ('~/Library/Developer/Xcode/UserData/Provisioning Profiles', '~/Library/MobileDevice/Provisioning Profiles'):

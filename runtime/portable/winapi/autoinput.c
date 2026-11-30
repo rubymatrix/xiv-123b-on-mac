@@ -690,11 +690,18 @@ static void nav_begin(int mode, uint64_t now)
 	}
 }
 
-/* --- walk statistics -----------------------------------------------------------------------------
- * A wall contact shows up as speed lost while the stick is held at full tilt and the character is
- * not turning (for the last 500 ms), and the client is not stalling: over each 250 ms window, speed under 60% of the running speed (a running average of
- * such windows, ~5/s) counts as one contact (a run of such windows is one). Logged as `contact at`,
- * summed in `navstats` and in the end line of walkto/follow. */
+/*
+ * --- walk statistics ---
+ *
+ * A wall contact shows up as speed lost while, for the last 500 ms, the
+ * stick is at full tilt, the character is not turning and the client is
+ * not stalling. A 250 ms window with speed under 60% of the running speed
+ * counts as a contact; a run of such windows is one contact. The running
+ * speed is an average of such windows, ~5/s.
+ *
+ * Contacts are logged as `contact at`, and summed in `navstats` and in the
+ * end line of walkto/follow.
+ */
 static struct {
 	float px, pz, vref, minmag, maxerr, dist;
 	uint64_t t, start, last_call, maxgap;
@@ -752,14 +759,22 @@ static void mv_sample(uint64_t now, float x, float y, float z, float mag,
 	g_mv.maxerr = 0, g_mv.maxgap = 0;
 }
 
-/* --- follow: pure pursuit along a dense path ------------------------------------------------------
- * The path is the navmesh polyline (tools/input/route.py: a point every metre, pushed away from
- * walls). Each frame: find the closest point on the path near the current segment, aim at a point
- * further along it (as far as the straight line there stays on the path, see below), and slow
- * down where the path bends within the next few metres, so corners are taken on the path instead
- * of cut. No progress along the path for 0.9 s
- * is a stall (the client's collision has something the navmesh has not): the path is bent round
- * the spot ahead, the walk backs off for 0.4 s and goes on; 6 stalls end it as `stuck`. */
+/*
+ * --- follow: pure pursuit along a dense path ---
+ *
+ * The path is the navmesh polyline (tools/input/route.py: a point every
+ * metre, pushed away from walls). Each frame:
+ *  - find the closest point on the path near the current segment;
+ *  - aim at a point further along it, as far as the straight line there
+ *    stays on the path (see below);
+ *  - slow down where the path bends within the next few metres, so
+ *    corners are taken on the path instead of cut.
+ *
+ * No progress along the path for 0.9 s is a stall: the client's collision
+ * has something the navmesh has not. The path is bent round the spot
+ * ahead, the walk backs off for 0.4 s and goes on. 6 stalls end it as
+ * `stuck`.
+ */
 #define FOLLOW_LOOKAHEAD 2.5f
 #define FOLLOW_CHORD 0.3f
 #define FOLLOW_AVOID 1.1f
@@ -775,12 +790,17 @@ static struct {
 	int have_cam;
 } g_fol;
 
-/* Steering for follow. The stick is camera-relative and the camera swings round behind the
- * character as it runs, so the stick angle for a heading drifts: holding a fixed sideways stick
- * walks a circle (measured). So the stick angle is closed-loop on the facing error (integral,
- * as nav_steer), plus feed-forward of the heading change: when the aim point swings by dh, the
- * stick swings by -dh in the same frame (the facing the stick asks for is camera - stick), so a
- * corner gets its turn at once instead of after the integrator has caught up and overshot. */
+/*
+ * Steering for follow. The stick is camera-relative and the camera swings
+ * round behind the character as it runs, so the stick angle for a heading
+ * drifts: a fixed sideways stick walks a circle (measured). The stick
+ * angle is therefore:
+ *  - closed-loop on the facing error (integral, as nav_steer);
+ *  - plus feed-forward of the heading change. When the aim point swings
+ *    by dh, the stick swings by -dh in the same frame (the facing the
+ *    stick asks for is camera - stick). A corner gets its turn at once,
+ *    not after the integrator catches up and overshoots.
+ */
 static void fol_steer(uint64_t now, float r, float h, float dt, float mag)
 {
 	(void)now;

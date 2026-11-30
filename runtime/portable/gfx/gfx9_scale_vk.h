@@ -1,20 +1,30 @@
-/* The render scale for the Vulkan back end: part of gfx9_vulkan.c (included there; it uses that file's
- * textures, passes and frames). The idea is gfx9_upscale.h's on Metal, without MetalFX.
+/*
+ * The render scale for the Vulkan back end: part of gfx9_vulkan.c (included
+ * there; it uses that file's textures, passes and frames). The idea is
+ * gfx9_upscale.h's on Metal, without MetalFX.
  *
- * The game draws its 3D scene into render targets the size of the back buffer, copies the finished
- * scene into the target the interface is drawn on, then copies that into the back buffer. The scene's
- * targets (every 2D one-level render target and depth buffer the size of the back buffer, but the
- * back buffer and the interface's target) are made smaller than the game thinks: the game keeps
- * seeing its own size (G9Tex w, h), the image is rw x rh, and viewports, scissors, clear and
- * StretchRect rectangles and pixel shaders' vPos are scaled between the two (gfx9_vulkan.c). At the
- * first draw into the interface's target each frame, the scene it samples is scaled up to the game's
- * size with a filtered blit, and that copy stands in for it until the frame ends: the interface is
- * drawn sharp over it.
+ * The game draws its 3D scene into render targets the size of the back
+ * buffer. It copies the finished scene into the target the interface is
+ * drawn on, then copies that into the back buffer.
  *
- * Settings: XIV_RENDER_SCALE, the scene's share of the back buffer's size per axis (0.25 to 1), or
- * auto (the default on Android): from 1, lowered while the GPU takes longer than a frame at
- * XIV_RENDER_FPS (default 30) and raised again while it has room, never under XIV_RENDER_SCALE_MIN
- * (default 0.5). The GPU's time is two timestamps a command buffer. */
+ * - The scene's targets are every 2D one-level render target and depth
+ *   buffer the size of the back buffer, except the back buffer and the
+ *   interface's target. They are made smaller than the game thinks.
+ * - The game still sees its own size (G9Tex w, h); the image is rw x rh.
+ *   Viewports, scissors, clear and StretchRect rectangles and pixel shaders'
+ *   vPos are scaled between the two (gfx9_vulkan.c).
+ * - At the first draw into the interface's target each frame, the scene it
+ *   samples is scaled up to the game's size with a filtered blit. That copy
+ *   stands in for it until the frame ends, so the interface is drawn sharp
+ *   over it.
+ *
+ * Settings: XIV_RENDER_SCALE is the scene's share of the back buffer's size
+ * per axis (0.25 to 1), or auto (the default on Android). Auto starts at 1.
+ * It lowers the scale while the GPU takes longer than a frame at
+ * XIV_RENDER_FPS (default 30), and raises it while there is room, never
+ * under XIV_RENDER_SCALE_MIN (default 0.5). The GPU's time comes from two
+ * timestamps per command buffer.
+ */
 
 #define UP_MAX_RTS 512
 
@@ -119,9 +129,12 @@ static void up_rescale(G9Tex *t, float s)
 	g_targets_changed = 1;
 }
 
-/* whether a target of w x h is one of the scene's for this back buffer: its size, or half of it either way
- * rounded (the game draws effects at half size with the scene's depth buffer bound, which would otherwise
- * be smaller than them) */
+/*
+ * Whether a target of w x h is one of the scene's for this back buffer: its
+ * size, or half of it rounded either way. The game draws effects at half
+ * size with the scene's depth buffer bound, which would otherwise be smaller
+ * than them.
+ */
 static int up_scene_size(const G9Tex *bb, uint32_t w, uint32_t h)
 {
 	if (w == bb->w && h == bb->h)

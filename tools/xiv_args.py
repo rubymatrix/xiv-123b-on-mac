@@ -2,15 +2,19 @@
 
   python3 tools/xiv_args.py <56-char session id> [--tick N]
 
-Prints `sqex0002<base64url(blowfish(" T =<tick> /LANG =en-us /REGION =2 /SERVER_UTC =1356916742
-/SESSION_ID =<id>"))>!////`. The Blowfish key is the 8 hex digits of tick & ~0xFFFF, and the game
-decrypts with its own GetTickCount(), so the host must start the guest's tick count at --tick
-(xivboot: XIV_TICK) - it stays in the same 65536 ms window long enough for the game to read it.
+Prints `sqex0002<base64url(blowfish(" T =<tick> /LANG =en-us /REGION =2
+/SERVER_UTC =1356916742 /SESSION_ID =<id>"))>!////`.
 
-The cipher is Blowfish on little-endian 32-bit halves (Rust's BlowfishLE, the game's own byte
-order): each 4-byte word is swapped before and after standard (big-endian) Blowfish. Only whole
-8-byte blocks are enciphered; the tail stays plain, as the original loop leaves it.
-(Port of Garlemald Client src/crypto/command_line.rs.)
+The Blowfish key is the 8 hex digits of tick & ~0xFFFF. The game decrypts
+with its own GetTickCount(), so the host must start the guest's tick count
+at --tick (xivboot: XIV_TICK). It stays in the same 65536 ms window long
+enough for the game to read it.
+
+The cipher is Blowfish on little-endian 32-bit halves (Rust's BlowfishLE,
+the game's byte order): each 4-byte word is swapped before and after
+standard big-endian Blowfish. Only whole 8-byte blocks are enciphered; the
+tail stays plain, as in the original loop. Ported from Garlemald Client's
+src/crypto/command_line.rs.
 """
 import argparse
 import base64
@@ -32,9 +36,13 @@ B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
 
 
 def encode(fields, version=2, tick=DEFAULT_TICK):
-    """Any key/value pairs as the launcher programs encode them (SqexArgs): ' T =<tick>' then
-    ' /KEY =value' in byte order of the keys, spaces doubled; sqex0001 (fixed key, no check char)
-    or sqex0002 (keyed to the tick window, with its check char)."""
+    """Encodes key/value pairs as the launcher programs do (SqexArgs).
+
+    The plain text is ' T =<tick>', then ' /KEY =value' with keys in byte
+    order and spaces doubled. version 1 is sqex0001 (fixed key, no check
+    character); version 2 is sqex0002 (keyed to the tick window, with its
+    check character).
+    """
     esc = lambda v: str(v).replace(' ', '  ')
     plain = ' T =%d' % tick + ''.join(' /%s =%s' % (esc(k), esc(fields[k])) for k in sorted(fields))
     buf = bytearray(plain.encode() + b'\0')
@@ -48,8 +56,11 @@ def encode(fields, version=2, tick=DEFAULT_TICK):
 
 
 def decode(arg, tick=None):
-    """The fields of a sqex0001/sqex0002 argument; sqex0002 needs the tick window it was made in
-    (its ' T' field is inside the cipher)."""
+    """Returns the fields of a sqex0001/sqex0002 argument.
+
+    sqex0002 needs the tick window it was made in, because its ' T' field
+    is inside the cipher.
+    """
     i = arg.index('sqex')
     version = int(arg[i + 4:i + 8])
     body = arg[i + 8:arg.index('////', i)]

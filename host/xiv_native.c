@@ -1,14 +1,19 @@
-/* Native versions of hot game functions (recomp.py --wraps, tools/build_posix.py WRAPS): what the
- * game calls millions of times a frame, where running the translation costs more than the work.
+/*
+ * Native versions of hot game functions (recomp.py --wraps,
+ * tools/build_posix.py WRAPS). The game calls them millions of times a
+ * frame, so running the translation costs more than the work.
  *
- *   - the CRT's memcpy, memmove and memset (statically linked into ffxivgame.exe; MSVC's memcpy
- *     copies overlapping ranges as memmove does);
- *   - the render state cache's shader constant compare: the cached float4 registers from start on
- *     against the ones being set; the first that differs and everything after it are copied in,
- *     and the result says whether the device must be told (0) or nothing changed (1). The cache
- *     keeps two banks, at register 0x128 and 0x14 of its object;
- *   - a 4x4 matrix (rows) times a float4: x * row0 + y * row1 + z * row2 + w * row3, each step
- *     rounded to float as the game's mulps/addps do (no fused multiply-add). */
+ * - The CRT's memcpy, memmove and memset, statically linked into
+ *   ffxivgame.exe. MSVC's memcpy handles overlap like memmove.
+ * - The render state cache's shader constant compare. It checks the
+ *   cached float4 registers, from start on, against the ones being set.
+ *   The first that differs and all after it are copied in. It returns 0
+ *   when the device must be told and 1 when nothing changed. The cache
+ *   keeps two banks, at register 0x128 and 0x14 of its object.
+ * - A 4x4 matrix (rows) times a float4: x * row0 + y * row1 + z * row2 +
+ *   w * row3. Each step rounds to float like the game's mulps/addps, so
+ *   no fused multiply-add.
+ */
 #include <string.h>
 
 #include "runtime.h"

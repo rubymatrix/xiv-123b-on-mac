@@ -1,30 +1,43 @@
-"""FFXiMain recompiler driver.
+"""Recompiler driver: translates the functions in Ghidra's metadata to C.
 
   python recomp/recomp.py --meta <meta.json> --image <unpacked.dll> --out generated/ \
       [--functions 0x10317480,0x10312980,...] [--all] [--stats] [--hooks name=0x100863d6,...]
       [--wraps name=0x10080dc0,...] [--patches <patches.json>]
 
---functions translates those entries plus everything they reach by direct call or tail jump
-(the closure), which is what a differential test needs. --all translates every function in the
-metadata. Output: funcs.h (prototypes), funcs_NNN.c (translations), table.c (address -> function
-table for indirect calls), and with --stats a coverage report of unimplemented instructions.
+Output in --out:
+  * funcs.h: prototypes.
+  * funcs_NNN.c: the translations.
+  * table.c: address -> function table for indirect calls.
+  * with --stats, a count of unimplemented instructions.
 
---hooks names instructions where the host may step in (meta/builds.json "hooks"): before each, the
-translation calls the host function pointer rt_hook_<name> (GuestFn, defined in table.c, NULL until
-the host sets it) with the guest's registers stored, and reloads them after.
+--functions translates those entries plus everything they reach by direct call
+or tail jump (the closure). A differential test needs exactly that. --all
+translates every function in the metadata.
 
---wraps names whole functions the host may replace (meta/builds.json "wraps"): the translation of
-f_XXXXXXXX becomes f_XXXXXXXX_body, and f_XXXXXXXX calls the host's rt_wrap_<name> (NULL until the
-host sets it) instead of it when set. The host runs at the function's entry (esp at the return
-address) and either calls rt_orig_<name> (the body) or returns for it (runtime.h rt_return).
-Every call reaches the wrap: direct calls, tail jumps and rt_table (indirect calls, vtables).
+--hooks names instructions where the host may step in (meta/builds.json
+"hooks"). Before each one, the translation stores the guest's registers, calls
+rt_hook_<name> and reloads the registers. rt_hook_<name> is a GuestFn pointer
+in table.c, NULL until the host sets it.
 
---patches names code patches addons make ({"group": {"0xADDR": "hexbytes", ...}, ...}, from
-meta/builds.json "patches"): the bytes an addon writes over the game's code, which the recompiled C
-would otherwise never run. Each function a group touches is translated a second time with the
-group's bytes in place (f_XXXXXXXX_p_<group>), and runs instead of the original while the host sets
-rt_patch_<group> (host/addons/patch.c: while those bytes are in guest memory). table.c lists the
-patches (rt_patches) for the host to check.
+--wraps names whole functions the host may replace (meta/builds.json "wraps"):
+  * The translation of f_XXXXXXXX is renamed f_XXXXXXXX_body.
+  * f_XXXXXXXX calls the host's rt_wrap_<name> when it is set (NULL until the
+    host sets it), else the body.
+  * The wrap runs at the function's entry, with esp at the return address. It
+    either calls rt_orig_<name> (the body) or returns for it (runtime.h
+    rt_return).
+  * Every call reaches the wrap: direct calls, tail jumps and rt_table
+    (indirect calls, vtables).
+
+--patches names the code patches addons write over the game's code
+({"group": {"0xADDR": "hexbytes", ...}, ...}, from meta/builds.json
+"patches"). Recompiled C would never run those bytes, so:
+  * Each function a group touches is translated again with the group's bytes in
+    place, as f_XXXXXXXX_p_<group>.
+  * That copy runs instead of the original while the host sets
+    rt_patch_<group> (host/addons/patch.c sets it while the bytes are in guest
+    memory).
+  * table.c lists the patches (rt_patches) for the host to check.
 """
 import argparse
 import collections
@@ -102,14 +115,20 @@ class Program:
                 self.inner |= self.add_branch_entries()
 
     def add_data_entries(self, pe):
-        """Code the image's data points at (vtables, callbacks, exception handlers) is called
-        indirectly, so each such address must be an entry. The metadata misses some: Ghidra folds a
-        small function into the one that tail-jumps to it (FFXiMain 2026-09-03: 0x100542e0, slot 0
-        of the vtable at 0x1032b69c, a range of 0x10054460), and leaves a few out altogether
-        (0x1019d090). A folded one becomes an entry with its host's ranges (the translation starts
-        at the entry, and every branch back into the host stays inside it); one outside every
-        range, when it decodes as code up to a ret. Returns the entries that sit inside another
-        function's body (the Windows loader must not put a 5-byte jmp there)."""
+        """Make an entry of every code address the image's data points at.
+
+        Vtables, callbacks and exception handlers are called indirectly, so
+        each address they hold must be an entry. The metadata misses some:
+          * Ghidra folds a small function into the one that tail-jumps to it
+            (FFXiMain 2026-09-03: 0x100542e0, slot 0 of the vtable at
+            0x1032b69c, is inside 0x10054460). It becomes an entry with its
+            host's ranges: the translation starts at the entry, and every
+            branch back into the host stays inside it.
+          * Ghidra leaves a few out (0x1019d090). One outside every range
+            becomes an entry when it decodes as code up to a ret.
+
+        Returns the entries inside another function's body. The loader must
+        not put a 5-byte jmp there."""
         import bisect
         import struct
         pe.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY['IMAGE_DIRECTORY_ENTRY_BASERELOC']])
@@ -134,10 +153,11 @@ class Program:
                     if end:
                         self.functions[target] = [[target, end]]
         if not self.has_reloc:
-            # Unaligned pointers in data: the CRT's x87 dispatch tables pack code addresses at odd
-            # offsets (ffxivgame.exe 0x12ebeaa holds 0x9ee8b1). Only code outside every known body
-            # that decodes cleanly to a ret is taken; inside a body they are left alone (a random
-            # unaligned dword would otherwise become an inner entry, a whole function's copy).
+            # Unaligned pointers in data: the CRT's x87 dispatch tables
+            # pack code addresses at odd offsets (ffxivgame.exe 0x12ebeaa
+            # holds 0x9ee8b1). Take only code outside every known body that
+            # decodes cleanly to a ret. Inside a body, a random unaligned
+            # dword would become an inner entry: a copy of a whole function.
             for target in self.unaligned_data_pointers(pe):
                 i = bisect.bisect_right(starts, target) - 1
                 if target in self.functions or (i >= 0 and spans[i][0] <= target < spans[i][1]):
@@ -166,12 +186,16 @@ class Program:
         return sorted(out)
 
     def add_code_pointer_entries(self, spans, starts):
-        """The same for code that takes a function's address as an immediate - a callback stored
-        into a structure, an exception handler pushed - when the function lies outside every range
-        (FFXiMain 2026-09-03: 0x100a30b4 stores 0x100a3130, called through [esi+0x54] when the
-        settings menu opens). Those addresses are in .text's own relocations. Only immediates
-        count: an address used as a displacement is a table read (switch tables, byte maps), and
-        tables decode as code."""
+        """The same for function addresses that code uses as an immediate.
+
+        Examples: a callback stored into a structure, an exception handler
+        pushed. Only functions outside every range are added (FFXiMain
+        2026-09-03: 0x100a30b4 stores 0x100a3130, called through [esi+0x54]
+        when the settings menu opens). The addresses come from .text's own
+        relocations.
+
+        Only immediates count. An address used as a displacement is a table
+        read (switch tables, byte maps), and a table would decode as code."""
         import bisect
         import struct
         text_lo, text_hi = self.meta['text']
@@ -216,13 +240,14 @@ class Program:
                 self.functions[target] = [[target, end]]
 
     def infer_switch(self, ins):
-        """Case targets of a `jmp [reg*4 + table]` the metadata does not list (code Ghidra never
-        made a function: the CRT's printf core at 0x9e5e11 in ffxivgame.exe), or None.
+        """Case targets of a `jmp [reg*4 + table]` the metadata lacks, or None.
 
-        The count comes from the MSVC guard when one decodes in the instructions just before the
-        jump (cmp reg, N ; ja default ; [movzx reg, byte [reg + index_table]]), as
-        discovery/Switches.py reads it; failing that, entries are read while each is a code
-        address near the jump. Cached in self.switches."""
+        This covers code Ghidra never made a function, such as the CRT's printf
+        core at 0x9e5e11 in ffxivgame.exe. The case count comes from the MSVC
+        guard when one decodes just before the jump (cmp reg, N ; ja default ;
+        [movzx reg, byte [reg + index_table]]), read as
+        discovery/ExportFFXIV.java reads it. Without a guard, entries are read
+        while each is a code address near the jump. Cached in self.switches."""
         if ins.address in self.switches:
             return self.switches[ins.address]
         from capstone import x86_const as X
@@ -278,12 +303,16 @@ class Program:
         return entry in self.meta_entries
 
     def add_branch_entries(self):
-        """The same for direct branches: a call to an address that is not an entry, or a jump
-        into another function's body (FFXiMain 2026-09-03: 0x101f320f calls 0x101f0260, a range
-        of 0x1007ad70). Each target on one of the host's instruction boundaries becomes an entry,
-        so the branch is a call or tail call into its own translation; one inside an instruction
-        comes from data decoded as code (0x10069500 "jumps" into the operand of a call) and is left. Returns the
-        entries inside another function's body."""
+        """The same for direct branches.
+
+        That is a call to an address that is not an entry, or a jump into
+        another function's body (FFXiMain 2026-09-03: 0x101f320f calls
+        0x101f0260, inside 0x1007ad70). A target on one of the host's
+        instruction boundaries becomes an entry, so the branch is a call or
+        tail call into its own translation. A target inside an instruction
+        comes from data decoded as code and is skipped (0x10069500 "jumps"
+        into the operand of a call). Returns the entries inside another
+        function's body."""
         import bisect
         md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32)  # no detail: fast
         text_lo, text_hi = self.meta['text']
@@ -350,11 +379,13 @@ class Program:
         return 0
 
     def data_relocations(self, pe):
-        """The RVAs outside .text that hold an absolute address of code: the image's own
-        relocations when it has them (FFXiMain); else, for an EXE linked at a fixed base without a
-        relocation table (ffxivgame.exe), every aligned dword in the data sections whose value lies
-        in .text. A false hit is harmless here: it only becomes an entry when it starts an
-        instruction (on_boundary) or decodes as code up to a ret."""
+        """The RVAs outside .text that hold an absolute address of code.
+
+        An image with relocations (FFXiMain) lists them. An EXE linked at a
+        fixed base has none (ffxivgame.exe), so every aligned dword in the data
+        sections whose value lies in .text counts. A false hit is harmless: it
+        only becomes an entry when it starts an instruction (on_boundary) or
+        decodes as code up to a ret."""
         import struct
         blocks = getattr(pe, 'DIRECTORY_ENTRY_BASERELOC', None)
         if blocks:
@@ -374,13 +405,16 @@ class Program:
     def text_relocations(self, pe):
         """Every location in .text that holds an absolute image address.
 
-        An EXE without a .reloc section (ffxivgame.exe) always loads at its preferred base, so
-        nothing needs relocating (RD is 0); its code pointers are found from the instructions
-        themselves: every immediate and displacement whose value lies inside the image.
+        An EXE without a .reloc section (ffxivgame.exe) always loads at its
+        preferred base, so nothing needs relocating (RD is 0). Its code
+        pointers come from the instructions themselves: every immediate and
+        displacement whose value lies inside the image.
 
-        They are not in the PE relocation directory (which covers .rdata/.data only): the packer's
-        stub applies them itself from a private table at the start of .reloc, in the ordinary
-        base-relocation block format, ending at the first block past .text or of size 0.
+        With a .reloc section (the packed FFXiMain), .text's relocations are
+        not in the PE relocation directory, which covers only .rdata/.data.
+        The packer's stub applies them from a private table at the start of
+        .reloc. It uses the usual base-relocation block format and ends at the
+        first block past .text or of size 0.
         """
         import struct
         self.has_reloc = any(s.Name.rstrip(b'\0') == b'.reloc' for s in pe.sections)
@@ -517,13 +551,19 @@ def regs_load(mask):
 
 
 def register_liveness(reginfo):
-    """Registers across calls (x86c.py reg_analysis): for each function, the registers it may
-    return changed (mod) and the ones it reads on entry (live-in), through its callees. A direct
-    call then stores only the callee's live-in registers and reloads only the ones it changes, and
-    a return stores only what changed: a caller keeps the rest in its own locals. Calls through
-    pointers still store and reload everything, so a function they reach finds its registers in g
-    (and what it does not change stays there). Functions the host wraps or patches, hooks, and
-    anything not understood keep everything."""
+    """Registers across calls, from x86c.py reg_analysis.
+
+    For each function, through its callees, find the registers it may return
+    changed (mod) and the ones it reads on entry (live-in). Then:
+      * A direct call stores only the callee's live-in registers and reloads
+        only the ones it changes.
+      * A return stores only what changed. A caller keeps the rest in its
+        own locals.
+      * Calls through pointers still store and reload everything. A function
+        they reach finds its registers in g, and what it does not change
+        stays there.
+      * Functions the host wraps or patches, hooks, and anything not
+        understood keep everything."""
     callers = collections.defaultdict(set)
     for e, ri in reginfo.items():
         for r, w, kind, tgt, succ in ri['insns']:
@@ -588,10 +628,11 @@ def register_liveness(reginfo):
         if v != live_in[e]:
             live_in[e] = v
             work |= callers[e]
-    # What a return stores: mod, and a register the function saves and restores whose slot in g a
-    # call inside it may have overwritten (a call stores its callee's live-in registers from this
-    # function's locals, the callee's return stores its own; full stores write everything), since
-    # its callers keep the value they had and their own returns rely on g holding it.
+    # What a return stores: mod, plus each register the function saves and
+    # restores whose slot in g a call inside it may have overwritten. A call
+    # stores the callee's live-in registers from this function's locals, the
+    # callee's return stores its own, and full stores write everything. The
+    # callers keep their old value, and their own returns rely on g holding it.
     ret = dict(mod)
     work = set(reginfo)
     while work:
@@ -763,10 +804,11 @@ def main():
         # translated too, in --all as well as for a closure
         queue.extend(r for r in prog.referenced if r not in done and (closure or r not in prog.functions_at_start))
 
-    # Flags across calls (x86c.py flag_analysis): a call and a return pass only the registers,
-    # except where flags really cross - a callee whose flags a caller reads returns them (and so,
-    # in turn, do the callees and tail-jump targets its returned flags come from), and a callee that
-    # reads flags on entry gets its callers'.
+    # Flags across calls (x86c.py flag_analysis). A call and a return pass
+    # only the registers, except where flags really cross:
+    #   * A callee whose flags a caller reads returns them. So do the callees
+    #     and tail-jump targets its returned flags come from.
+    #   * A callee that reads flags on entry gets its callers' flags.
     flags_out = set()
     indirect_live = 0
     # callees that read flags on entry, as far as each function's own liveness says (either mode:

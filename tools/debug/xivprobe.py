@@ -76,7 +76,10 @@ class Probe:
         return self.cursor
 
     def wait_for(self, pred, types=None, timeout=30, since=None):
-        """The first event (after the cursor, or `since`) for which pred(event) is true; advances the cursor."""
+        """Returns the first event after the cursor for which pred is true.
+
+        Starts after `since` when given, and advances the cursor.
+        """
         cur = self.cursor if since is None else since
         end = time.time() + timeout
         while True:
@@ -92,8 +95,12 @@ class Probe:
             self.cursor = cur
 
     def wait_log(self, text=None, timeout=30, regex=False, text_id=None):
-        """A log/chat line: the server's SendMessage text or GameMessage text id, the client's
-        _appendLogPool lines, or a message-window line (_appendMessagePool) by text id."""
+        """Waits for a log or chat line.
+
+        That is the server's SendMessage text or GameMessage text id, the
+        client's _appendLogPool lines, or a message-window line
+        (_appendMessagePool) by text id.
+        """
         rx = re.compile(text if regex else re.escape(text), re.I) if text else None
 
         def match(e):
@@ -111,8 +118,12 @@ class Probe:
         return self.wait_for(match, "net,state", timeout)
 
     def wait_event(self, name=None, function=None, op=None, timeout=30, **fields):
-        """A world-connection message: name=EventStart|EventUpdate|RunEventFunction|EndEvent|KickEvent|
-        GameMessage|SetMap|ZoneInComplete|SetTarget..., function= the RunEventFunction function."""
+        """Waits for a world-connection message.
+
+        name is EventStart, EventUpdate, RunEventFunction, EndEvent,
+        KickEvent, GameMessage, SetMap, ZoneInComplete, SetTarget and so on.
+        function is the RunEventFunction function.
+        """
         def match(e):
             if name and e.get("name") != name:
                 return False

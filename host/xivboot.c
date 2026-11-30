@@ -1,14 +1,18 @@
-/* Boot test for FINAL FANTASY XIV 1.23b ffxivgame.exe on the portable runtime (arm64 macOS).
+/*
+ * Boot test for FINAL FANTASY XIV 1.23b ffxivgame.exe on the portable
+ * runtime (arm64 macOS).
  *
- * Maps the EXE at its fixed base 0x00400000 in the guest window, binds its imports to thunks,
- * gives the main thread its static TLS and a PEB, runs the TLS callbacks, then enters the image
- * at its entry point (the MSVC 2005 CRT's WinMainCRTStartup) and runs until the first import
- * that has no shim yet - or a fault - which rt_fatal reports with the guest address. Each run
- * names the next shim to write.
+ * It maps the EXE at its fixed base 0x00400000 in the guest window, binds
+ * its imports to thunks, and gives the main thread its static TLS and a
+ * PEB. Then it runs the TLS callbacks and enters the image at its entry
+ * point (the MSVC 2005 CRT's WinMainCRTStartup). It runs until the first
+ * import with no shim yet, or a fault. rt_fatal reports either with the
+ * guest address, so each run names the next shim to write.
  *
  * usage: xivboot <ffxivgame.exe> [game folder] [registry .reg file]
- *   The game folder (default: the exe's folder) is mounted at the path the game sees,
- *   C:\Program Files\SquareEnix\FINAL FANTASY XIV.
+ *
+ * The game folder (default: the exe's folder) is mounted at the path the
+ * game sees, C:\Program Files\SquareEnix\FINAL FANTASY XIV.
  */
 #include <stdio.h>
 #if defined(__APPLE__)
@@ -38,8 +42,11 @@
 
 void app_icon_from_image(uint32_t base); /* app_icon.m */
 
-/* XIV_CONFIG_SIZE=<w>x<h>: the first config.sys's window size instead of 2112x1188 (the iOS entry
- * sets it from the screen, platforms/ios/xivboot_ios.c) */
+/*
+ * XIV_CONFIG_SIZE=<w>x<h> sets the first config.sys's window size instead
+ * of 2112x1188. The iOS entry sets it from the screen
+ * (platforms/ios/xivboot_ios.c).
+ */
 static void write_config_sys(const char *path)
 {
 	uint32_t fields[24] = {
@@ -69,9 +76,13 @@ static void write_config_sys(const char *path)
 	}
 }
 
-/* The first window size when nothing sets XIV_CONFIG_SIZE: the largest 16:9 size, in points (the
- * window is made in points), within nine tenths of the main display's usable area, so it fits
- * beside the menu bar and the Dock. 2112x1188 when the display cannot be read. */
+/*
+ * The first window size when nothing sets XIV_CONFIG_SIZE. It is the
+ * largest 16:9 size within nine tenths of the main display's usable area,
+ * so it fits beside the menu bar and the Dock. Sizes are in points,
+ * because the window is made in points. 2112x1188 when the display cannot
+ * be read.
+ */
 static void fit_config_size(void)
 {
 	if (getenv("XIV_CONFIG_SIZE") || !SDL_InitSubSystem(SDL_INIT_VIDEO))
@@ -94,9 +105,13 @@ static void fit_config_size(void)
 	SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
 
-/* With no config.sys (what ffxivconfig.exe writes) the game opens a 1280x720 window. The first
- * start here writes one instead: the game's own defaults (FUN_00405c90, decomp/docs/config_sys.md)
- * but a window sized for the main display (fit_config_size). Edit it with tools/xiv_config.py. */
+/*
+ * With no config.sys (the file ffxivconfig.exe writes), the game opens a
+ * 1280x720 window. So the first start here writes one: the game's own
+ * defaults (FUN_00405c90, decomp/docs/config_sys.md), but with a window
+ * sized for the main display (fit_config_size). Edit it with
+ * tools/xiv_config.py.
+ */
 static void write_default_config(const char *docs)
 {
 	char path[1100];
@@ -113,10 +128,14 @@ static void write_default_config(const char *docs)
 		write_config_sys(path);
 	}
 
-	/* config.pad: the gamepad ffxivconfig.exe picked. With none the game opens no gamepad at all
-     * (FUN_00d33630 matches each DirectInput device's instance and product GUID against it), so
-     * pick the first one as dinput.c reports it: instance "SIGN"+0, an Xbox 360 controller's
-     * product GUID. The rest is what the game fills in without the file (FUN_00d34410). */
+	/*
+	 * config.pad holds the gamepad ffxivconfig.exe picked. Without it the
+	 * game opens no gamepad at all: FUN_00d33630 matches each DirectInput
+	 * device's instance and product GUID against it. So pick the first
+	 * pad as dinput.c reports it: instance "SIGN"+0, with an Xbox 360
+	 * controller's product GUID. The rest is what the game fills in
+	 * without the file (FUN_00d34410).
+	 */
 	snprintf(path + strlen(path) - strlen("config.sys"),
 		 sizeof path - (strlen(path) - strlen("config.sys")),
 		 "config.pad");
@@ -136,11 +155,16 @@ static void write_default_config(const char *docs)
 	pad[3] = 0x20; /* magic 0x20100211 */
 	memcpy(pad + 4, pad_guids, sizeof pad_guids);
 	pad[0x28] = 2; /* stick dead zone (scaled into +0x1d0, FUN_00d34410) */
-	/* which input drives each of the game's 24 pad functions (FUN_00d32a30; -1 none, the game's
-     * default): ffxivconfig.exe's "XInput Compliant Gamepad" preset (.data 0x457408). The inputs
-     * are the game's XInput order (FUN_00d337a0): 0 Start 1 Back 2 LS 3 RS 4 LB 5 RB 6 A 7 B 8 X
-     * 9 Y; then a -/+ pair per axis from 32: D-pad X, D-pad Y, left X, left Y, right X, right Y,
-     * LT (45), RT (47). */
+	/*
+	 * Which input drives each of the game's 24 pad functions
+	 * (FUN_00d32a30). The game's default is -1, none. These are
+	 * ffxivconfig.exe's "XInput Compliant Gamepad" preset (.data
+	 * 0x457408). Inputs use the game's XInput order (FUN_00d337a0):
+	 *
+	 * - 0 Start, 1 Back, 2 LS, 3 RS, 4 LB, 5 RB, 6 A, 7 B, 8 X, 9 Y;
+	 * - from 32, a -/+ pair per axis: D-pad X, D-pad Y, left X, left Y,
+	 *   right X, right Y, LT (45), RT (47).
+	 */
 	static const uint8_t xinput_preset[24] = {
 		0x22, 0x23, 0x20, 0x21, /* menu navigation: D-pad up, down, left, right */
 		0x26, 0x27, 0x24, 0x25, /* movement: left stick */
@@ -209,15 +233,19 @@ static void xiv_pace_fps(uint32_t fps)
 	wr32(0x137DF00, fps);
 }
 
-/* The frame cap while the game runs (the iOS entry's, from the phone's state): the render loop's
- * limiter reads it each frame; 0 uncaps */
+/*
+ * Sets the frame cap while the game runs. The iOS entry calls it from the
+ * phone's state. The render loop's limiter reads it each frame. 0 uncaps.
+ */
 void xivboot_set_fps_cap(int fps)
 {
 	wr32(0x137DF00, fps > 0 ? (uint32_t)fps : 100000u);
 }
 
-/* called each turn of the main thread's loop once SDL is up (the iOS entry's touch controls,
- * platforms/ios/xivboot_ios.c), on the main thread */
+/*
+ * Called on the main thread, each turn of its loop once SDL is up. The
+ * iOS entry uses it for the touch controls (platforms/ios/xivboot_ios.c).
+ */
 void (*xivboot_main_hook)(void);
 
 static void quit_signal(int sig, siginfo_t *info, void *ctx)
@@ -236,9 +264,8 @@ static void quit_signal(int sig, siginfo_t *info, void *ctx)
 }
 
 #if defined(__APPLE__) && !TARGET_OS_IPHONE
-int mac_launch(
-	int *argc,
-	char ***argv); /* mac_signin.m: opened from Finder, the game folder and the sign-in */
+/* mac_signin.m: opened from Finder, finds the game folder and signs in */
+int mac_launch(int *argc, char ***argv);
 #endif
 
 int main(int argc, char **argv)
@@ -323,8 +350,10 @@ int main(int argc, char **argv)
 	if (!pe_load(argv[1]))
 		return 1;
 
-	/* The lobby server's host name, in the slot Garlemald Client patches (VA 0x00F90110, 0x14 bytes):
-     * XIV_LOBBY, default 127.0.0.1. */
+	/*
+	 * The lobby server's host name: XIV_LOBBY, default 127.0.0.1. It goes
+	 * in the slot Garlemald Client patches (VA 0x00F90110, 0x14 bytes).
+	 */
 	{
 		const char *lobby = getenv("XIV_LOBBY") ? getenv("XIV_LOBBY") :
 							  "127.0.0.1";
@@ -337,9 +366,12 @@ int main(int argc, char **argv)
 		printf("lobby server: %s\n", lobby);
 	}
 
-	/* The frame rate target, 60 (XIV_FPSCAP=<fps>; 0 uncaps): the render loop's limiter
-     * (frame_rate_target in the apply overlay). The logic loop (worker_tick_period, which also
-     * advances the interface's animations) runs at XIV_TICKHZ, 30 unless set. */
+	/*
+	 * The render loop's frame rate target (frame_rate_target in the apply
+	 * overlay): 60, or XIV_FPSCAP=<fps>, where 0 uncaps. The logic loop
+	 * (worker_tick_period) runs at XIV_TICKHZ, default 30. It also
+	 * advances the interface's animations.
+	 */
 	{
 		const char *cap = getenv("XIV_FPSCAP");
 		int fps = cap ? atoi(cap) : 60;
@@ -347,24 +379,38 @@ int main(int argc, char **argv)
 		     fps > 0 ?
 			     (uint32_t)fps :
 			     100000u); /* uncapped: a 10 us period, no Sleep */
-		/* without a cap of its own, the limiter follows the rate presents are paced to: a whole
-         * number of the display's refreshes per frame */
+		/*
+		 * Without a set cap, the limiter follows the rate presents are
+		 * paced to: a whole number of display refreshes per frame.
+		 */
 		if (!cap)
 			g9_pace_hook = xiv_pace_fps;
-		/* Framework::Idle's frame delta (its QueryPerformanceCounter read) in whole refreshes: the
-         * player, camera and animations move by it */
+		/*
+		 * Round Framework::Idle's frame delta (its
+		 * QueryPerformanceCounter read) to whole refreshes. The
+		 * player, camera and animations move by it.
+		 */
 		if (!getenv("XIV_RAWDELTA"))
 			k32_quantize_qpc_at(0xA4FE24, g9_pace_refresh_ns);
-		/* a frame that ran over its period: the limiter's Sleep(1) becomes a yield */
+		/*
+		 * When a frame runs over its period, the limiter's Sleep(1)
+		 * becomes a yield.
+		 */
 		k32_skip_sleep_at(0x4E8F72);
-		/* the logic loop at 30 Hz (XIV_TICKHZ), the game's own: at 60 its menus miss the pad's
-         * presses (a press is a change between two polls, and they read every other one), so only
-         * a held D-pad's repeats moved them. The keyboard's presses are not lost either way. */
+		/*
+		 * The logic loop runs at the game's own 30 Hz (XIV_TICKHZ). At
+		 * 60 the menus miss pad presses: a press is a change between
+		 * two polls, and the menus read every other poll. Only a held
+		 * D-pad's repeats get through. Keyboard presses are never lost.
+		 */
 		const char *hz = getenv("XIV_TICKHZ");
 		int tick = hz && atoi(hz) > 0 ? atoi(hz) : 30;
 		wr32(0x137DF04,
 		     1000000u / (uint32_t)(tick > 1000 ? 1000 : tick));
-		/* and its sleeps paced exactly: the interface's animations advance on this loop */
+		/*
+		 * Pace its sleeps exactly: the interface's animations advance
+		 * on this loop.
+		 */
 		k32_pace_sleep_at(
 			0xCC6D4C,
 			1000000000ull / (uint32_t)(tick > 1000 ? 1000 : tick));
@@ -387,7 +433,10 @@ int main(int argc, char **argv)
 	uint32_t callbacks =
 		pe_static_tls(rt_image_base, &tls_start, &tls_size, &tls_zero);
 	gt_set_static_tls(tls_start, tls_size, tls_zero);
-	/* the COM vtables of the shared shims are guest memory: built now the guest heap is up */
+	/*
+	 * The shared shims' COM vtables live in guest memory, so build them
+	 * now that the guest heap is up.
+	 */
 	dsound_setup();
 	dinput_setup();
 	gt_unlock();
@@ -406,10 +455,15 @@ int main(int argc, char **argv)
 
 	printf("entering ffxivgame.exe at %08x\n", rt_image_oep);
 	fflush(stdout);
-	/* The game runs on a thread of its own: the main thread is SDL's (macOS lets only it touch
-     * windows), pumping events and running the window calls the game's threads hand it
-     * (runtime/portable/sdl_main.h). */
-	/* Ctrl+C and kill end the run as SDL's own handlers would, saying which signal and who sent it */
+	/*
+	 * The game runs on its own thread. The main thread is SDL's, because
+	 * macOS lets only it touch windows. It pumps events and runs the
+	 * window calls the game's threads hand it
+	 * (runtime/portable/sdl_main.h).
+	 *
+	 * Ctrl+C and kill end the run as SDL's own handlers would, and log
+	 * the signal and who sent it.
+	 */
 	SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
 	{
 		struct sigaction sa;
@@ -420,10 +474,13 @@ int main(int argc, char **argv)
 		sigaction(SIGTERM, &sa, NULL);
 		sigaction(SIGHUP, &sa, NULL);
 	}
-	/* SDL's HIDAPI pads re-list every HID device on this thread while holding the joystick lock.
-     * Opening one can block in IOKit for good, and the game thread's XInputGetState then waits on
-     * that lock forever. macOS's GameController backend still serves Xbox and PlayStation pads;
-     * SDL_JOYSTICK_HIDAPI=1 in the environment turns HIDAPI back on. */
+	/*
+	 * SDL's HIDAPI pads re-list every HID device on this thread while
+	 * holding the joystick lock. Opening one can block in IOKit for good.
+	 * The game thread's XInputGetState then waits on that lock forever.
+	 * macOS's GameController backend still serves Xbox and PlayStation
+	 * pads. SDL_JOYSTICK_HIDAPI=1 in the environment turns HIDAPI back on.
+	 */
 	SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, "0");
 	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD))
 		printf("SDL_Init: %s\n", SDL_GetError());

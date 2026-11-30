@@ -188,8 +188,8 @@ function autoUpdate() {
   if (status?.signed_in && status.update?.count > 0 && !status.updating && !updating) startUpdate();
 }
 
-// Download speed over the last 15 seconds. A running average decays toward zero whenever bytes
-// stop moving (installing, or checking a patch already on disk), which made the estimate explode.
+// Download speed over the last 15 seconds. A running average would sink toward zero while bytes
+// stop moving (installing, or checking a patch already on disk) and blow up the time left.
 let samples = [];
 const WINDOW_MS = 15000;
 

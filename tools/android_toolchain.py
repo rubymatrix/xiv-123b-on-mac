@@ -1,7 +1,9 @@
-"""Paths shared by the Android tools (android_deps.py, build_android.py). From xi-on-anything's.
+"""Paths shared by the Android tools (android_deps.py, build_android.py).
 
-ANDROID_HOME is the SDK (default: the usual place on each system), ANDROID_NDK_HOME the NDK (default
-the SDK's ndk/27.2.12479018), XIV_ANDROID_DEPS the dependency cache (default build/android-deps).
+From xi-on-anything's. Environment variables:
+- ANDROID_HOME: the SDK (default: the usual place on each system).
+- ANDROID_NDK_HOME: the NDK (default: the SDK's ndk/27.2.12479018).
+- XIV_ANDROID_DEPS: the dependency cache (default: build/android-deps).
 """
 import os
 import platform
@@ -33,7 +35,7 @@ API = 29  # ELF TLS (the runtime's thread-locals); API 28 emulates it
 
 
 def cmake():
-    """the SDK's CMake (it comes with Ninja), else one on the PATH"""
+    """Returns CMake and Ninja: the SDK's, else the ones on the PATH."""
     for v in sorted((SDK / 'cmake').glob('*'), reverse=True):
         if (v / 'bin' / ('cmake' + EXE)).exists():
             return v / 'bin' / ('cmake' + EXE), v / 'bin' / ('ninja' + EXE)

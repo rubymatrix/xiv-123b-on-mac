@@ -1,30 +1,40 @@
-/* Upscaling for the Direct3D 9 back end: part of gfx9_metal.m (included after gfx9_fx.h; it uses
- * that file's device, textures and the scene effects' view-projection vote).
+/*
+ * Upscaling for the Direct3D 9 back end: part of gfx9_metal.m (included after
+ * gfx9_fx.h; it uses that file's device, textures and the scene effects'
+ * view-projection vote).
  *
- * The game draws its 3D scene into render targets the size of the back buffer, copies the
- * finished scene into the target the interface is drawn on, then copies that into the back
- * buffer (gfx9_fx.h). Upscaling makes the scene's targets smaller than the game thinks:
+ * The game draws its 3D scene into render targets the size of the back
+ * buffer. It copies the finished scene into the target the interface is
+ * drawn on, then copies that into the back buffer (gfx9_fx.h). Upscaling
+ * makes the scene's targets smaller than the game thinks:
  *
- *   - the scene's targets: every 2D render target and depth buffer the size of the back buffer,
- *     except the back buffer and the interface's target. Their textures are made at the render
- *     scale; the game keeps seeing its own size (G9Tex w, h), and viewports, scissors, clear and
- *     StretchRect rectangles and pixel shaders' vPos are scaled between the two (rw, rh);
- *   - at the copy into the interface's target (fx_hook), the scene is upscaled to the game's size
- *     and stands in for the scene's texture until the frame ends, so the copy and the effects
- *     read it at full size and the interface is drawn sharp over it;
- *   - spatial: MetalFX's spatial scaler on the finished scene;
- *   - temporal: MetalFX's temporal scaler. The scene's draws are jittered by a sub-pixel offset
- *     each frame (a Halton sequence, added to the half-pixel offset the vertex shaders already
- *     apply), textures get a negative LOD bias, and motion vectors come from the scene's depth
- *     and the camera: each pixel is taken back to the world with this frame's view-projection
- *     and forward with the last frame's (the scene effects' vote: VP = W^-1 * WVP). Things that
- *     move on their own (characters) get the camera's motion only: MetalFX's history rejection
- *     has to cope with them.
+ *   - The scene's targets: every 2D render target and depth buffer the size
+ *     of the back buffer, except the back buffer and the interface's target.
+ *     Their textures are made at the render scale. The game still sees its
+ *     own size (G9Tex w, h). Viewports, scissors, clear and StretchRect
+ *     rectangles and pixel shaders' vPos are scaled between the two (rw, rh).
+ *   - At the copy into the interface's target (fx_hook), the scene is
+ *     upscaled to the game's size. It stands in for the scene's texture until
+ *     the frame ends, so the copy and the effects read it at full size and
+ *     the interface is drawn sharp over it.
+ *   - Spatial: MetalFX's spatial scaler on the finished scene.
+ *   - Temporal: MetalFX's temporal scaler. Scene draws are jittered by a
+ *     sub-pixel offset each frame (a Halton sequence, added to the vertex
+ *     shaders' half-pixel offset), and textures get a negative LOD bias.
+ *   - Motion vectors come from the scene's depth and the camera. Each pixel
+ *     goes back to the world with this frame's view-projection and forward
+ *     with the last frame's (the scene effects' vote: VP = W^-1 * WVP).
+ *     Things that move on their own (characters) get the camera's motion
+ *     only; MetalFX's history rejection has to cope with them.
  *
- * Settings (fx.txt / XIV_FX_*): upscale 0 off, 1 spatial, 2 temporal; render_scale the scene's
- * share of the back buffer's size per axis (temporal at 1 is anti-aliasing only); up_debug 1
- * shows the motion vectors; up_jitter the jitter's size (0 none); up_jx, up_jy, up_mv the signs
- * of what MetalFX is told the jitter and motion are. */
+ * Settings (fx.txt / XIV_FX_*):
+ *   upscale       0 off, 1 spatial, 2 temporal
+ *   render_scale  the scene's share of the back buffer's size per axis
+ *                 (temporal at 1 is anti-aliasing only)
+ *   up_debug      1 shows the motion vectors
+ *   up_jitter     the jitter's size (0 none)
+ *   up_jx, up_jy, up_mv  the signs of the jitter and motion told to MetalFX
+ */
 
 #import <MetalFX/MetalFX.h>
 

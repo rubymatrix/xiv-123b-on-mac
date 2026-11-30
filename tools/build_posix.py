@@ -11,8 +11,9 @@
         build/xivboot-dbg for lldb (tools/debug/xivdbg.sh): no LTO, -g on the translation so every
         source line is one /* guest-address: x86 */ instruction; objects in build/xiv-dbg
 
-Objects are rebuilt when missing or older than their source or than the newest runtime header
-(the generated code's too: guest.h holds the Guest layout every translation compiles against).
+An object is rebuilt when it is missing, or older than its source or the
+newest runtime header. That includes the generated code's objects, since
+guest.h holds the Guest layout every translation compiles against.
 """
 import argparse
 import concurrent.futures
@@ -82,8 +83,9 @@ if HAS_TEST_PLUGIN:
     PORTABLE.append(TEST_PLUGIN + '/src/hosts/recomp.c')
 
 
-# Win32 shims on SDL3 (windowing, input, timers, sockets, audio) shared with FFXI.
-# XIV_GFX=null: the back end that draws nothing (gfx9_null.c) in place of Metal, as Android's first builds
+# Win32 shims on SDL3 (windowing, input, timers, sockets, audio), shared
+# with FFXI. XIV_GFX=null swaps Metal for gfx9_null.c, a back end that draws
+# nothing, as Android's first builds did.
 HOST = ['runtime/portable/winapi/user32.c', 'runtime/portable/winapi/input.c', 'runtime/portable/winapi/autoinput.c', 'runtime/portable/winapi/ws2.c',
         'runtime/portable/winapi/dinput.c', 'runtime/portable/winapi/dsound.c', 'runtime/portable/winapi/d3d9.c', 'runtime/portable/winapi/d3dx9.c', 'runtime/portable/winapi/xaudio2.c',
         'runtime/portable/gfx/sm_msl.c', 'runtime/portable/gfx/gfx9_metal.m']
@@ -91,9 +93,10 @@ if os.environ.get('XIV_GFX') == 'null':
     HOST = [s for s in HOST if s != 'runtime/portable/gfx/gfx9_metal.m'] + ['runtime/portable/gfx/gfx9_null.c']
 GFX_LIBS = ['-framework', 'Metal', '-framework', 'QuartzCore', '-framework', 'Foundation', '-weak_framework', 'MetalFX']
 GFX_CFLAGS = []  # for the runtime's objects only, so changing back ends leaves the translated game's alone
-# XIV_GFX=vulkan: the Vulkan back end (gfx9_vulkan.c, shaders by sm_glsl.c and glslang) on MoltenVK, as
-# Android will run it; the loader, MoltenVK and glslang from Homebrew
-# (brew install molten-vk vulkan-loader vulkan-headers glslang)
+# XIV_GFX=vulkan: the Vulkan back end (gfx9_vulkan.c, shaders by sm_glsl.c
+# and glslang) on MoltenVK, as Android runs it. The loader, MoltenVK and
+# glslang come from Homebrew:
+#   brew install molten-vk vulkan-loader vulkan-headers glslang
 if os.environ.get('XIV_GFX') == 'vulkan':
     BREW = os.environ.get('HOMEBREW_PREFIX', '/opt/homebrew')
     HOST = [s for s in HOST if s != 'runtime/portable/gfx/gfx9_metal.m'] + ['runtime/portable/gfx/sm_glsl.c', 'runtime/portable/gfx/gfx9_vulkan.c']
@@ -110,16 +113,19 @@ def run(cmd):
     subprocess.check_call(cmd, cwd=ROOT)
 
 
-# XIV_PROGRESS: "@progress <step> <done> <total>" lines for each step (translate, compile, link), which
-# tools/xiv_run.py turns into its progress window
+# XIV_PROGRESS: print "@progress <step> <done> <total>" lines for each step
+# (translate, compile, link). tools/xiv_run.py shows them in its window.
 PROGRESS = bool(os.environ.get('XIV_PROGRESS'))
 
 
 def run_lto(cmd, cache, modules):
-    """The ThinLTO link with a progress bar: each module the link compiles writes its cache file in
-    `cache`, so the files written since the link started count the modules done (of `modules`, the
-    bitcode objects; ones reused from the cache are quick and not counted). A terminal gets a bar;
-    a log a line per tenth."""
+    """Runs the ThinLTO link with a progress bar.
+
+    Each module the link compiles writes its cache file in `cache`, so files
+    written since the link started count the modules done, out of
+    `modules` (the bitcode objects). Modules reused from the cache are quick
+    and not counted. A terminal gets a bar; a log gets a line per tenth.
+    """
     import time
     line = ' '.join(shlex.quote(c) for c in cmd)
     print('>', line if len(line) < 200 else line[:200] + ' ...', flush=True)
@@ -230,9 +236,10 @@ def xivboot(exe, run_it, extra, debug=False, opt='-O1', pgo=None, hosts=()):
         translate(exe)
     gen = sorted(os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, GEN, '*.c')))
     if debug:
-        # lldb build: line tables + locals for the translation, no LTO so functions keep their
-        # own frames (b f_XXXXXXXX stops where you expect). Objects stay in build/xiv-dbg; the
-        # binary's debug map points at them, so no dsymutil step is needed.
+        # lldb build: line tables and locals for the translation. No LTO, so
+        # functions keep their own frames (b f_XXXXXXXX stops where you
+        # expect). Objects stay in build/xiv-dbg and the binary's debug map
+        # points at them, so no dsymutil step is needed.
         objs = compile_stale(gen, 'build/xiv-dbg/gen', gen_flags=[opt, '-g', '-mcpu=apple-m1', '-w'])
         thirdparty.build('sdl3')
         objs += compile_stale(PORTABLE + HOST + ['host/xivboot.c'], 'build/xiv-dbg/obj', thirdparty.flags('sdl3') + GFX_CFLAGS)
@@ -242,9 +249,10 @@ def xivboot(exe, run_it, extra, debug=False, opt='-O1', pgo=None, hosts=()):
         if run_it:
             run(['build/xivboot-dbg', exe] + extra)
         return
-    # profile-guided optimization of the translation (--pgo gen, play, --pgo use): branchy code
-    # whose hot paths the compiler cannot guess. gen builds into build/xiv-pgo and writes
-    # build/pgo/*.profraw when XIV_PGO_FRAMES frames have been drawn; use merges them.
+    # Profile-guided optimization of the translation: --pgo gen, play, then
+    # --pgo use. The code is branchy and the compiler cannot guess its hot
+    # paths. gen builds into build/xiv-pgo and writes build/pgo/*.profraw
+    # once XIV_PGO_FRAMES frames are drawn; use merges them.
     pgo_flags, gendir = [], 'build/xiv/gen'
     if pgo == 'gen':
         os.makedirs(os.path.join(ROOT, 'build/pgo'), exist_ok=True)
@@ -261,10 +269,13 @@ def xivboot(exe, run_it, extra, debug=False, opt='-O1', pgo=None, hosts=()):
     thirdparty.build('sdl3')
     objs += compile_stale(PORTABLE + HOST + ['host/xivboot.c'], 'build/xiv/obj', thirdparty.flags('sdl3') + GFX_CFLAGS)
     objs += compile_stale(SIGNIN, 'build/xiv/signin', ['-fobjc-arc'])
-    # ThinLTO: the translated functions call each other across 291 files; inlining the small ones
-    # into their callers needs the whole program (cache: relinks reuse unchanged modules)
-    # -U: d3d9.c's profile dump finds the profile runtime only in --pgo gen builds
-    # XIV_INLINE=<threshold>: LTO inlining experiments (import limit and inline threshold)
+    # - ThinLTO: the translated functions call each other across 291 files,
+    #   and inlining the small ones needs the whole program. The cache lets
+    #   relinks reuse unchanged modules.
+    # - -U: d3d9.c's profile dump finds the profile runtime only in
+    #   --pgo gen builds.
+    # - XIV_INLINE=<threshold>: LTO inlining experiments (import limit and
+    #   inline threshold).
     inl = os.environ.get('XIV_INLINE')
     inl_flags = ['-Wl,-mllvm,-import-instr-limit=%d' % (int(inl) * 2), '-Wl,-mllvm,-inline-threshold=%s' % inl] if inl else []
     run_lto(['clang', '-o', 'build/xivboot', '-flto=thin', '-O3', '-mcpu=apple-m1', '-Wl,-U,___llvm_profile_write_file'] + pgo_flags + inl_flags + [
@@ -285,8 +296,11 @@ EXE_HOST = [p for p in HOST if 'xaudio2' not in p] + ['runtime/portable/winapi/k
 
 
 def program_meta(exe, name):
-    """The address map for this build of a launcher program: the recomp/meta/<name>.<build>.meta.json whose
-    sha256 is the exe's (the disc's builds and the patched ones differ), and that sha256."""
+    """Returns the address map for this build of a launcher program.
+
+    That is the recomp/meta/<name>.<build>.meta.json whose sha256 is the
+    exe's (the disc's builds and the patched ones differ), and that sha256.
+    """
     want = sha256(exe)
     for p in sorted(glob.glob(os.path.join(ROOT, 'recomp', 'meta', name + '.*.meta.json'))):
         with open(p) as f:
@@ -304,9 +318,13 @@ def program_current(exe, name):
 
 
 def program(exe, name, run_it, extra):
-    """build/bin/<name> (ffxivboot, ffxivlogin, ffxivupdater): the exe translated with its address map
-    into generated/<name>-<sha256 prefix>, linked with the shims the game uses. The updater replaces
-    these programs; build/bin/<name>.sha256 records which build this one is, for program_current."""
+    """Builds build/bin/<name> (ffxivboot, ffxivlogin, ffxivupdater).
+
+    The exe is translated with its address map into
+    generated/<name>-<sha256 prefix> and linked with the shims the game
+    uses. The updater replaces these programs, so build/bin/<name>.sha256
+    records which build this is, for program_current.
+    """
     meta_path, want = program_meta(exe, name)
     tag = '%s-%s' % (name, want[:12])
     gen_dir = 'generated/' + tag
@@ -351,8 +369,12 @@ XIV_PLIST = '''<?xml version="1.0" encoding="UTF-8"?>
 
 
 def exe_icns(exe, out):
-    """The exe's own icon (its RT_GROUP_ICON and RT_ICON resources, put back together as a .ico) as
-    a .icns for an app bundle, made from the player's file at build time. False when it has none."""
+    """Writes the exe's own icon as a .icns for an app bundle.
+
+    The RT_GROUP_ICON and RT_ICON resources are put back together as a .ico
+    and converted, from the player's file at build time. Returns False when
+    the exe has no icon.
+    """
     import struct
     import tempfile
     import pefile
@@ -387,8 +409,11 @@ def exe_icns(exe, out):
 
 
 def transport_security(hosts):
-    """App Transport Security for the sign-in (host/signin/signin_core.m): the 1.23b login page is plain http,
-    so plain http is allowed to the login hosts (--login-host) and the local network only"""
+    """App Transport Security for the sign-in (host/signin/signin_core.m).
+
+    The 1.23b login page is plain http, so plain http is allowed, but only to
+    the login hosts (--login-host) and the local network.
+    """
     ats = {'NSAllowsLocalNetworking': True}
     if hosts:
         ats['NSExceptionDomains'] = {h: {'NSExceptionAllowsInsecureHTTPLoads': True} for h in hosts}
@@ -416,8 +441,11 @@ def plist_dict(d):
 
 
 def xiv_bundle(game_exe=None, hosts=()):
-    """build/xivboot inside an app bundle (a hard link), so macOS sees a game: Game Mode turns on
-    when it runs full screen, and it shows ffxivgame.exe's icon. xiv_login.py starts this copy."""
+    """Hard-links build/xivboot into an app bundle, so macOS sees a game.
+
+    Game Mode turns on when it runs full screen, and it shows ffxivgame.exe's
+    icon. xiv_login.py starts this copy.
+    """
     macos = os.path.join(ROOT, XIV_APP, 'Contents', 'MacOS')
     os.makedirs(macos, exist_ok=True)
     exe = os.path.join(macos, 'xivboot')
@@ -438,7 +466,9 @@ def main():
     ap.add_argument('--ghidra', help='meteor-decomp/build/ghidra (meta)')
     ap.add_argument('--run', action='store_true')
     ap.add_argument('--debug', action='store_true', help='build/xivboot-dbg: -g translation, no LTO (for lldb)')
-    ap.add_argument('--opt', default='-O1', help='optimization for the translation in --debug builds (-O0 keeps every register local visible but runs slowly)')
+    ap.add_argument('--opt', default='-O1',
+                    help='optimization for the translation in --debug builds '
+                    '(-O0 shows every register local but runs slowly)')
     ap.add_argument('--pgo', choices=('gen', 'use'), help='profile-guided optimization: an instrumented build, or one using its profile')
     ap.add_argument('--name', help='exe: which launcher program (ffxivboot, ffxivlogin, ffxivupdater); default from --exe')
     ap.add_argument('--login-host', action='append',

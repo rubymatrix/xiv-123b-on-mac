@@ -1,8 +1,8 @@
 # Scripted input (`XIV_INPUT_SCRIPT`)
 
-Drives the client without a human: a timeline of key presses, gamepad buttons and sticks, mouse
-clicks and screenshots, played into the game as if a player made them. Used for unattended
-login + in-world tests.
+Drives the client without a person: a timeline of key presses, gamepad buttons and sticks, mouse
+clicks and screenshots, played into the game as if a player made them. Used for unattended login
+and in-world tests.
 
 Code: `runtime/portable/winapi/autoinput.c` (timeline, ticked once per presented frame from
 `d3d9.c present()`), scripted pad in `runtime/portable/winapi/input.c`, window/cursor helpers in
@@ -15,10 +15,9 @@ The client reads the keyboard three ways: window messages (`WM_KEYDOWN`/`WM_CHAR
 gamepad is enumerated through DirectInput and, being an Xbox-style pad, read through XInput
 (`xinput1_3` ordinal 2).
 
-- **Keys and mouse** are synthesized SDL events pushed onto SDL's queue (`SDL_PushEvent`). The
-  window pump turns them into all of the above exactly as it does real ones, so `down` holds a
-  key everywhere until `up`. (The old `XIV_AUTOKEYS` path only posted `WM_KEYDOWN`+`WM_KEYUP`,
-  which the menus ignore.)
+- **Keys and mouse** are SDL events pushed onto SDL's queue (`SDL_PushEvent`). The window pump
+  turns them into all of the above as it does real ones, so `down` holds a key everywhere until
+  `up`. Posting only `WM_KEYDOWN`/`WM_KEYUP` is not enough: the menus ignore those.
 - **Gamepad**: while `XIV_INPUT_SCRIPT` (or `XIV_VPAD=1`) is set, pad 0 exists from start-up as
   "Scripted pad" (DirectInput enumeration, XInput and DirectInput state). What the script holds is
   added on top of a real pad 0 if one is connected. `XIV_VPAD=0` turns the scripted pad off.
@@ -51,7 +50,6 @@ an appended line counts from when it is read (so `+0` means now).
 | `log TEXT` | `[input] <ms>: TEXT` in the client log (sync point for shell loops) |
 | `log bench start NAME`, `log bench stop` | every frame's time between the two: at the stop, `[bench] NAME: <frames> frames, <fps> fps, median <ms> ms, p95 <ms> ms, 1% low <fps> fps` in the log, and with `XIV_BENCH=<file>` each frame's time appended to that file as `NAME,<ms>` |
 | `quit` | exit the client |
-
 | `walkto X Z [tol] [timeout_ms] [Y]` | walk to world X,Z (default tol 1.0, timeout 60000; with Y, also within 1.2 of that height); see Navigation |
 | `via X Z [tol] [timeout_ms] [Y]` | a waypoint: like `walkto` (default tol 1.5) but at full speed and the stick stays held for the next one |
 | `walkpath X1 Z1 X2 Z2 ...` | `via` each point, `walkto` the last (what `tools/input/route.py --walkpath` prints) |
@@ -71,16 +69,16 @@ an appended line counts from when it is read (so `+0` means now).
 | `nettrace 0\|1` | log every game packet as `[net] t=<unix ms> in/out 0xOPCODE src=... len=... <payload>` (not 0xCA/0xCF/0x01/0x02); `t` is the server capture's clock |
 
 `walkto`, `via`, `follow`, `face`, `turn`, `waitfor`, `target`, `untarget` and `interact` **block the
-timeline**: the lines after them wait, and their times are shifted by however long the blocking
-command took (so `+500 shot x` after a walk is 500 ms after the walk ends). Each one ends by
-itself (done, timeout or stuck) and logs one result line (below); shell loops can wait for it in
+timeline**. The lines after them wait, and their times shift by however long the blocking command
+took: `+500 shot x` after a walk is 500 ms after the walk ends. Each one ends by itself (done,
+timeout or stuck) and logs one result line (below), which shell loops can wait for in
 `client.log`. `stop` and `quit` get through while one runs.
 
-**Focus.** The game ignores keys, and the pad, while its window is not the active one. During a
-scripted run the window is never told it lost focus (`user32.c`, `SDL_EVENT_WINDOW_FOCUS_LOST`
-is dropped while `XIV_INPUT_SCRIPT` is set), so a run works with another app in front. Exception:
-the title screen's "A Word to Our Players" dialog takes no keys when the window was never
-focused. `login_walk.txt` clicks its Yes button instead.
+**Focus.** The game ignores keys and the pad while its window is not the active one. During a
+scripted run the window is never told it lost focus: `user32.c` drops
+`SDL_EVENT_WINDOW_FOCUS_LOST` while `XIV_INPUT_SCRIPT` is set. So a run works with another app in
+front. One exception: the title screen's "A Word to Our Players" dialog takes no keys when the
+window was never focused, so `login_walk.txt` clicks its Yes button instead.
 
 K is an SDL key name (`Return`, `Escape`, `Left`, `W`, `Space`, `0`) or a Win32 virtual-key code
 of two or more digits / hex (`0x0D`, `13`). Every action is logged as `[input] <ms>: ...`.
@@ -103,8 +101,8 @@ cd ~/Projects/ffxiv-pc
 ```
 
 Screenshots of an `xivctl` run land in `recomp/build/run/`. `recomp/tools/input/login_walk.txt`
-is title -> character 1 -> world -> 3 s forward; its waits were measured on an M1 Max and may need
-raising on a slower machine (look at its `0N_*.ppm` shots).
+goes title -> character 1 -> world -> 3 s forward. Its waits were measured on an M1 Max; a slower
+machine may need longer ones (check its `0N_*.ppm` shots).
 
 ## Navigation (`walkto`, `face`, `turn`)
 
@@ -119,10 +117,10 @@ guest memory and steers the scripted left stick.
   (0 = +Z, +pi/2 = +X, the same value the server sees).
 - **Steering**: the stick is camera-relative and mirrored against the rotation. Holding stick
   angle s (0 = up, +90 deg = right) makes the character face `c - s`, where c is the camera
-  heading. The camera is not read. c is estimated as `facing + s` whenever the facing has settled
-  with the stick held, so a follow camera is tracked. At the start of a command with no recent
-  estimate, the camera is assumed to be behind the player. Full speed beyond 4 units, slower
-  near the target, and slow while turning more than ~70 deg.
+  heading. The camera is not read: c is estimated as `facing + s` whenever the facing has settled
+  with the stick held, which tracks a follow camera. With no recent estimate, a command assumes
+  the camera is behind the player. Speed is full beyond 4 units, lower near the target, and low
+  while turning more than ~70 deg.
 - **Results**: `[input] <ms>: walkto done|stuck|timeout pos=x,y,z rot=r dist=d target=X,Z (N ms)`.
   If the distance has not improved by 0.5 in 2.5 s, it slides sideways (right, then left, longer
   each time: `walkto blocked at ... detour right|left`). After 6 detours it gives up with `stuck`.
@@ -132,8 +130,8 @@ guest memory and steers the scripted left stick.
   counters, railings and other floors stop it. For anything not in plain view, use a route from the
   Map Server's Detour navmesh (`Map Server/Navigation/ZoneNavMesh.cs`, agent radius 0.5).
   `tools/input/route.py X Y Z [--player NAME]` asks the running Map Server through the admin
-  API's `/lua` (`TryFindPath` from the player's server position, no server change) and prints
-  `path` lines (a point every metre) and a `follow`:
+  API's `/lua` (`TryFindPath` from the player's server position; it changes nothing on the
+  server). It prints `path` lines (a point every metre) and a `follow`:
 
   ```bash
   recomp/tools/input/route.py 58.4 4.2 -1206.5 >> recomp/build/run/input.txt     # guild -> the Roost
@@ -148,18 +146,19 @@ guest memory and steers the scripted left stick.
     which the client collides with and the navmesh does not have;
   - to 1.4 m from the spots in `tools/input/obstacles.json`, which the client collides with but the
     navmesh lets through. One known spot: the rocks at the foot of the Roost ramp (x ~111-112,
-    z ~-1198). They were found by `follow` stalling there and mapped with a fan of two-point
-    `follow` walks (`path clear` / `path X Z Y X2 Z2 Y` / `follow 0.3 3000` / `pos`).
+    z ~-1198). `follow` stalled there; a fan of two-point `follow` walks mapped them
+    (`path clear` / `path X Z Y X2 Z2 Y` / `follow 0.3 3000` / `pos`).
   Y picks the floor: the Roost's square (y 4) lies under the walkway from the guild (y 10 to 12).
 
 - **`follow`: pure pursuit.** Every frame it projects the position onto the path near the
-  current segment (preferring the same floor) and aims at a point further along. That point is
-  as far as 2.5 m ahead, but only as far as the straight line to it stays within 0.3 m of the
-  path, so a hairpin or a door frame is not cut. The stick drops to 0.75 or 0.55 where the path
-  bends hard within the next few metres, and to 0.45 while the facing is still more than 50
-  degrees off. Steering is integral on the facing error (as `walkto`) plus feed-forward of the
-  aim point's swing, so corners do not overshoot. A fixed sideways stick walks a circle, because
-  the camera follows the character (measured).
+  current segment (preferring the same floor) and aims at a point further along:
+  - The aim point is up to 2.5 m ahead, but only as far as the straight line to it stays within
+    0.3 m of the path. So a hairpin or a door frame is not cut.
+  - The stick drops to 0.75 or 0.55 where the path bends hard within the next few metres, and to
+    0.45 while the facing is more than 50 degrees off.
+  - Steering is integral on the facing error (as `walkto`) plus feed-forward of the aim point's
+    swing, so corners do not overshoot. A fixed sideways stick walks a circle, because the camera
+    follows the character (measured).
   - Turning round is not a stall. If the walk makes no progress along the path, or toward the
     end, for 0.9 s, the client has hit something the route does not know about. It logs
     `follow stalled at X,Y,Z ... obstacle near X,Z`, moves the path points near that spot 1.1 m
@@ -167,9 +166,9 @@ guest memory and steers the scripted left stick.
   - Results: `[input] <ms>: follow done|timeout|stuck pos=x,y,z dist=d along=a/total contacts=N
     stalls=M (T ms)`.
 - **Wall contacts** are counted for `walkto`, `via` and `follow`. A contact is a 250 ms window
-  at under 60% of running speed (~5/s) with the stick at full tilt for the last 500 ms, the
-  facing on target, and no client frame over 80 ms. Seamless zone merges stall the client for a
-  moment and are excluded. Each contact logs `contact at X,Y,Z (v/s of vref)`. `navstats` sums
+  at under 60% of running speed (~5/s), with the stick at full tilt for the last 500 ms, the
+  facing on target, and no client frame over 80 ms. Seamless zone merges briefly stall the client,
+  so they are excluded. Each contact logs `contact at X,Y,Z (v/s of vref)`. `navstats` sums
   them.
 - Positions to compare against: `meteor_sessions` (server) or `pos`.
 
@@ -189,14 +188,14 @@ Every guild <-> Roost walk switched zones on the server: `[seamless] Josh Dev: z
 
 The client's game traffic is tapped in the socket shim (`ws2.c` `tap` → `autoinput_net`): the
 world connection's packets (port `XIV_NETTAP_PORT`, default 54992) are split into game messages
-and kept in a ring for `waitfor`/`target`/`interact`. Compressed packets are skipped. Meteor does
-not compress them.
+and kept in a ring for `waitfor`/`target`/`interact`. Compressed packets are skipped; Meteor does
+not compress.
 
 - `target 44D8000E` presses Tab and reads the **SetTarget 0x00CD** the client sends (payload
   u32 +0 = target id, +4 `E0000000`). It presses again (up to 20 tries) until the id matches.
-  If the player already has that target, it returns at once. That check uses
+  If the player already has that target, it returns at once; that check reads
   `CharaElement+0x12c`, the target the server echoes in 0x00D3. Tab cycles through what is on
-  screen, so face or walk toward the NPC first. Use actor ids from `meteor_actors`: NPC names
+  screen, so face or walk toward the NPC first. Take actor ids from `meteor_actors`: NPC names
   are not in the client's `CharaElement`. The result line is `[input] <ms>: target done
   id=0x...` or `target not found`.
 - `interact` presses Return and waits up to 3 s for the client's **EventStart 0x012D** (the

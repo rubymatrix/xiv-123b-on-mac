@@ -70,8 +70,11 @@ def x87_locals(lines):
 
 def xmm_locals(lines):
     """A function's text with the XMM registers it uses in locals (sse.h, "XMM in locals") instead
-    of g->xmm. g has them at every REGS_STORE and gives them back at every REGS_LOAD (calls, returns
-    and hooks), so callees and the runtime see the same state as before."""
+    of g->xmm.
+
+    Every REGS_STORE writes them to g and every REGS_LOAD reads them back
+    (calls, returns and hooks), so callees and the runtime see the same state
+    as with g->xmm."""
     used = sorted({int(m) for line in lines if isinstance(line, str) for m in re.findall(r'\bX\(([0-7])\)', line)})
     if not used:
         return lines
@@ -119,10 +122,12 @@ class FunctionTranslator:
             for ins in md.disasm(code, lo):
                 self.insns.append(ins)
         self.addrs = set(i.address for i in self.insns)
-        # The metadata's ranges come from Ghidra, which stops a body where another function begins.
-        # Code this function jumps to beyond its ranges (not another function's entry) is part of
-        # it: decode it by following control flow, so the translation never depends on those cuts
-        # (e.g. 0x10320813 jumps to 0x10320917, past a function Ghidra started inside its body).
+        # The metadata's ranges come from Ghidra, which stops a body where
+        # another function begins. Code this function jumps to past its
+        # ranges (other than another function's entry) is part of it. Decode
+        # it by following control flow, so the translation never depends on
+        # those cuts. Example: 0x10320813 jumps to 0x10320917, past a function
+        # Ghidra started inside its body.
         work = [t for i in self.insns for t in self.jump_targets(i)]
         while work:
             pc = work.pop()
@@ -148,10 +153,14 @@ class FunctionTranslator:
                  for f in ('CF', 'ZF', 'SF', 'OF', 'PF')]
 
     def flag_analysis(self):
-        """Which call sites have the flags live after them (the callee's flags are read), whether
-        the flags are live on entry, and the tail-jump targets - each with the function's own
-        returns taken as not reading the flags (mode 0) and as reading them (mode 1). recomp.py
-        turns these into which callees must return their flags and which callers pass theirs."""
+        """Flag liveness for recomp.py.
+
+        Computed twice: with the function's returns taken as not reading the
+        flags (mode 0) and as reading them (mode 1). Each mode gives the call
+        sites with the flags live after them (the callee's flags are read) and
+        whether the flags are live on entry. The tail-jump targets are listed
+        once. recomp.py turns these into which callees must return their flags
+        and which callers pass theirs."""
         insns = self.insns
         idx = {i.address: k for k, i in enumerate(insns)}
         rw = []
@@ -241,11 +250,15 @@ class FunctionTranslator:
     ABI_READ = 1 | 2 | 4 | 16      # what an unknown callee may take: this/fastcall registers, eax, the stack
 
     def reg_analysis(self):
-        """Each instruction's register reads and writes as bit masks, and how control leaves it, for
-        recomp.py's whole-program register liveness: which registers a function reads on entry and
-        which it may return changed, so a call stores and reloads only those (REGS_STORE_TO /
-        REGS_STORE_RET). The registers a function saves in its prologue and restores before every
-        exit (push r ... pop r; ret) are returned unchanged whatever it does in between."""
+        """Each instruction's register reads and writes as bit masks, and how
+        control leaves it.
+
+        recomp.py uses this for whole-program register liveness: which
+        registers a function reads on entry and which it may return changed.
+        A call then stores and reloads only those (REGS_STORE_TO /
+        REGS_STORE_RET). Registers a function saves in its prologue and
+        restores before every exit (push r ... pop r; ret) count as unchanged,
+        whatever happens in between."""
         insns = self.insns
         idx = {i.address: k for k, i in enumerate(insns)}
         rb, sub = self.REGBIT, self.SUBREG
@@ -358,10 +371,13 @@ class FunctionTranslator:
                         'own': own & ~preserved, 'unsafe': unsafe or not insns or self.entry not in idx}
 
     def jump_targets(self, ins):
-        """Direct intra-procedural control transfers out of an instruction, and the return point of
-        a call: Ghidra ends a body after a call it believes never returns, and is sometimes wrong
-        (ffxivgame.exe 0x9e4a69 calls free(), 0x9d5c88, and its body stopped there), so the code
-        after every call is decoded as this function's unless another function starts there."""
+        """Direct jumps out of an instruction within this function, and a
+        call's return point.
+
+        Ghidra ends a body after a call it believes never returns, and is
+        sometimes wrong (ffxivgame.exe 0x9e4a69 calls free(), 0x9d5c88, and
+        its body stopped there). So the code after every call is decoded as
+        this function's, unless another function starts there."""
         mn = ins.mnemonic
         out = []
         if mn == 'call':
@@ -555,9 +571,10 @@ class FunctionTranslator:
 
     ATOMIC_RMW = ('add', 'sub', 'and', 'or', 'xor', 'inc', 'dec', 'not', 'neg')
 
-    # Imports called millions of times a second, inlined at `call [IAT slot]`: their stdcall
-    # arguments are at esp (no return address pushed), the callee's pop is esp += 4 * n. The rest
-    # go through rt_call_indirect and the thunk dispatch as before.
+    # Imports called millions of times a second, inlined at `call [IAT slot]`.
+    # Their stdcall arguments are at esp (no return address is pushed), and
+    # the callee's pop becomes esp += 4 * n. Other imports go through
+    # rt_call_indirect and the thunk dispatch.
     INLINE_IMPORTS = {
         'InterlockedIncrement': 'eax = __atomic_add_fetch(XI_P(rd32(esp)), 1u, __ATOMIC_SEQ_CST); esp += 4;',
         'InterlockedDecrement': 'eax = __atomic_sub_fetch(XI_P(rd32(esp)), 1u, __ATOMIC_SEQ_CST); esp += 4;',
@@ -605,10 +622,14 @@ class FunctionTranslator:
         return self.INLINE_IMPORTS.get(imports.get(int.from_bytes(b[2:6], 'little')))
 
     def one(self, ins):
-        """Returns (C statements, falls_through). Guest threads run in parallel (the runtime's
-        gthread.c), so a lock-prefixed read-modify-write of memory, and xchg with memory (locked
-        on x86 without the prefix), become real atomics; at an unaligned address (which arm64
-        atomics fault on) they fall back to the plain translation."""
+        """Returns (C statements, falls_through).
+
+        Guest threads run in parallel (the runtime's gthread.c), so these
+        become real atomics:
+          * a lock-prefixed read-modify-write of memory;
+          * xchg with memory, which x86 locks without the prefix.
+        At an unaligned address, where arm64 atomics fault, they fall back to
+        the plain translation."""
         mn = ins.mnemonic
         locked = mn.startswith('lock ')
         base = mn.split(' ', 1)[1] if locked else mn
@@ -1044,9 +1065,10 @@ class FunctionTranslator:
     def bittest(self, ins, mn):
         d, s = ins.operands
         if d.type == X.X86_OP_MEM and s.type != X.X86_OP_IMM:
-            # Bit string: the register offset is signed and not limited to the operand, so it
-            # addresses the byte at A + (offset >> 3), bit offset & 7 (byte granularity has the
-            # same effect as the CPU's dword access). CRT character-set builders use this
+            # Bit string: the register offset is signed and not limited to
+            # the operand. It addresses the byte at A + (offset >> 3), bit
+            # offset & 7. Byte access gives the same result as the CPU's
+            # dword access. CRT character-set builders use this
             # (`bts dword ptr [esp], eax` at 0x10322c0b).
             sb = self.bits_of(s)
             off = '(int32_t)(%s)%s' % (ST_[sb], self.rd(ins, s))

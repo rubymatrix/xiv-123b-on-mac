@@ -1,5 +1,7 @@
-"""Build FINAL FANTASY XIV 1.23b for Android (ARM64) with the NDK: libmain.so, then an APK, and put it on
-a device with adb. See docs/platforms/android-dev.md.
+"""Build FINAL FANTASY XIV 1.23b for Android (ARM64) with the NDK.
+
+Builds libmain.so, then an APK, and puts it on a device with adb. See
+docs/platforms/android-dev.md.
 
   python3 tools/android_deps.py                       SDL3 and glslang for Android, once
   python3 tools/build_android.py lib --exe <ffxivgame.exe>
@@ -12,10 +14,11 @@ a device with adb. See docs/platforms/android-dev.md.
   python3 tools/build_android.py run [--args <run.args file>]    start it (run.args sent first)
   python3 tools/build_android.py log               the app's xivboot.log
 
-The renderer is gfx9_vulkan.c, its shaders from sm_glsl.c through glslang (docs/platforms/android-dev.md,
-milestone 2). XIV_GFX=null builds with gfx9_null.c instead, which draws nothing.
-XIV_ANDROID_GUEST_BASE=<hex>|none: the guest window's fixed address (default build_posix.py's); none
-builds without RT_GUEST_FIXED.
+The renderer is gfx9_vulkan.c, with shaders from sm_glsl.c through glslang
+(docs/platforms/android-dev.md, milestone 2). Environment:
+- XIV_GFX=null builds with gfx9_null.c instead, which draws nothing.
+- XIV_ANDROID_GUEST_BASE=<hex>|none: the guest window's fixed address
+  (default: build_posix.py's). none builds without RT_GUEST_FIXED.
 """
 import argparse
 import concurrent.futures
@@ -70,7 +73,10 @@ def cflags():
 
 
 def compile_all(sources, group, extra):
-    """each source whose object is missing or was built from other bytes or flags, in parallel"""
+    """Compiles, in parallel, each source whose object is missing or stale.
+
+    Stale means built from other bytes or flags.
+    """
     objdir = os.path.join(OUT, 'obj', group)
     os.makedirs(objdir, exist_ok=True)
     headers = build_posix.newest_header()
@@ -133,8 +139,9 @@ def lib(exe):
     objs += compile_all(['platforms/android/xivboot_android.c', 'host/touch.c', 'host/xiv_args.c', 'host/signin/blowfish.c'], 'entry', ours)
     out = os.path.join(OUT, 'libmain.so')
     cache = os.path.join(OUT, 'lto-cache')
-    # the objects in a response file: on one command line they pass Windows' limit of 32,767 characters.
-    # Forward slashes in double quotes read the same under clang's GNU and Windows quoting.
+    # The objects go in a response file: on one command line they pass
+    # Windows' limit of 32,767 characters. Forward slashes in double quotes
+    # read the same under clang's GNU and Windows quoting.
     rsp = os.path.join(OUT, 'objects.rsp')
     with open(rsp, 'w') as f:
         f.write('\n'.join('"%s"' % o.replace('\\', '/') for o in objs) + '\n')
@@ -150,8 +157,11 @@ def lib(exe):
 
 
 def icon(exe):
-    """the app's icon from the player's ffxivboot.exe (else ffxivgame.exe), into build/android/res
-    (tools/android_icon.py); none when neither has one the tool can read"""
+    """Makes the app's icon in build/android/res (tools/android_icon.py).
+
+    It comes from the player's ffxivboot.exe, else ffxivgame.exe. There is
+    none when neither has an icon the tool can read.
+    """
     import android_icon
     res = os.path.join(OUT, 'res')
     shutil.rmtree(res, ignore_errors=True)
@@ -256,9 +266,13 @@ def adb(*args, check=True, capture=False):
 
 
 def push_game(game):
-    """the game folder into the app's files, as one tar stream unpacked by the device's tar (adb
-    exec-in): adb push of the whole folder hung before sending anything (215,000 files). Run the app
-    once first, so the folder is its own. Progress: @progress push <files> <total>."""
+    """Copies the game folder into the app's files.
+
+    It sends one tar stream that the device's tar unpacks (adb exec-in).
+    adb push of the whole folder (215,000 files) hangs before sending
+    anything. Run the app once first, so the folder is its own. Progress:
+    @progress push <files> <total>.
+    """
     import tarfile
     names = []
     for d, dirs, files in os.walk(game):
@@ -273,8 +287,9 @@ def push_game(game):
     base = os.path.dirname(game)
     with tarfile.open(fileobj=p.stdin, mode='w|', format=tarfile.PAX_FORMAT) as tar:
         for i, path in enumerate(names):
-            # readable by the app: on the device the files belong to adb's user, so owner-only permissions
-            # (a folder copied from Windows can have them) would lock the app out of its own game
+            # Readable by the app: on the device the files belong to adb's
+            # user, so owner-only permissions (a folder copied from Windows
+            # can have them) would lock the app out of its own game.
             ti = tar.gettarinfo(path, arcname=os.path.relpath(path, base).replace(os.sep, '/'))
             ti.mode = 0o644
             with open(path, 'rb') as fh:

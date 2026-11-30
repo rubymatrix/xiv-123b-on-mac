@@ -94,13 +94,19 @@ static GuestFn lookup_uncached(uint32_t target)
 	return NULL;
 }
 
-/* The binary searches above were 5.7% of the game thread on an Xbox One X (every indirect call and
- * virtual method comes through here), so the translations found are cached: direct-mapped and
- * shared by all threads. An entry is one 64-bit word (the target, and the function as a 4-byte
- * aligned offset from this one), so threads read and write it whole without locking; a per-thread
- * cache cost a thread-local access (a call on macOS) on every lookup. The cache is dropped whenever
- * the image or a module is placed (g_lookup_gen). A target with no translation (an import, a
- * thunk) is not cached: it keeps taking the cheap range checks. */
+/*
+ * Every indirect call and virtual method comes through here, and the
+ * binary searches above cost 5.7% of the game thread on an Xbox One X.
+ * So found translations go in a direct-mapped cache shared by all threads.
+ * - An entry is one 64-bit word: the target, and the function as a 4-byte
+ *   aligned offset from rt_lookup_any. Threads read and write it whole, so
+ *   no lock is needed.
+ * - A per-thread cache would cost a thread-local access (a call on macOS)
+ *   on every lookup.
+ * - Placing the image or a module drops the cache (g_lookup_gen).
+ * - A target with no translation (an import, a thunk) is not cached; the
+ *   range checks for it are cheap.
+ */
 #define LOOKUP_CACHE 16384u /* entries; a power of two */
 static uint64_t g_lookup[LOOKUP_CACHE];
 static uint32_t g_lookup_seen;
@@ -227,10 +233,12 @@ void rt_fatal(Guest *g, uint32_t addr, const char *what)
 	abort();
 }
 
-/* The CPU the game is told it runs on: the host's CPUID with every SIMD extension removed
- * (MMX, SSE*, 3DNow!), so the game and D3DX take their x87 paths. The 203 functions that use
- * SIMD are not translated; if one is ever reached it traps (RT_UNIMPL), which is the test of
- * this choice. */
+/*
+ * The CPU the game is told it runs on: the host's CPUID with every SIMD
+ * extension removed (MMX, SSE*, 3DNow!), so the game and D3DX take their
+ * x87 paths. The 203 functions that use SIMD are not translated. If one is
+ * ever reached it traps (RT_UNIMPL), which proves this choice wrong.
+ */
 void rt_cpuid(Guest *g)
 {
 #if defined(_M_IX86)

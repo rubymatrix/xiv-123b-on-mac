@@ -1,7 +1,7 @@
 # The launcher's Linux build (an x86_64 AppImage: the Steam Deck and other distributions):
 #   docker build --platform linux/amd64 -t xiv-launcher-linux tools/linux
 #   docker run --rm --platform linux/amd64 -v "$PWD":/src -w /src xiv-launcher-linux tools/linux/appimage.sh
-# Ubuntu 22.04: its glibc (2.35) is the oldest the AppImage then runs on.
+# Ubuntu 22.04, so the AppImage runs on glibc 2.35 and later.
 FROM ubuntu:22.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \

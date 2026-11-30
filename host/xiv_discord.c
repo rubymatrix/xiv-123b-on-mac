@@ -1,28 +1,45 @@
-/* Discord Rich Presence: "Playing FINAL FANTASY XIV" on the player's Discord profile, with where
- * they are: "At the main menu", "At character select", or the character ("Josh Dev Lv 50 PLD").
+/*
+ * Discord Rich Presence: "Playing FINAL FANTASY XIV" on the player's
+ * Discord profile, with where they are: "At the main menu", "At character
+ * select", or the character ("Josh Dev Lv 50 PLD").
  *
- * No SDK: the Discord client listens on a local socket (discord-ipc-0..9 in $XDG_RUNTIME_DIR,
- * $TMPDIR, $TMP, $TEMP or /tmp) for frames of
+ * No SDK. The Discord client listens on a local socket (discord-ipc-0..9
+ * in $XDG_RUNTIME_DIR, $TMPDIR, $TMP, $TEMP or /tmp) for frames of:
+ *
  *     u32 opcode (LE), u32 length (LE), JSON
- * Opcode 0 is the handshake ({"v":1,"client_id":...}), 1 a command, 2 close. The command here is
- * SET_ACTIVITY. Discord rate-limits it (about 5 per 20 s), so an activity goes out only when its
- * text changes, and at most every few seconds. Activity type 0 is "Playing <application name>".
  *
- * Where the game is (NetworkModule's tick, which we wrap):
- *   NetworkModule+0x8 MainModule; MainModule+0x10+0x4bc the phase controller, +0x94 its phase.
- *   Phase 21 is PhaseGame (in the world); the title and the lobby both run in BootupManager.
- *   NetworkModule+0x240 is the LobbyClientModule, there from the title's login on: the
- *   character list. See client/docs/lobby_protocol.md.
- * Who the player is (the world connection's packets, autoinput.c's tap, from the server):
- *   0x013D SetActorName   +0 display name id, +4 the name (ASCII)
- *   0x0137 SetActorProperty  +0 byte count, then entries {u8 size 1/2/4, u32 id, value} up to the
- *                         target marker; ids are MurmurHash2 of the property path
- *   0x01A4 SetCurrentJob  +0 u32 job id (0: none, the class shows)
- * kept per source actor, and shown for my player's actor id (actor manager +0x1783c).
+ * Opcode 0 is the handshake ({"v":1,"client_id":...}), 1 a command, 2
+ * close. We send one command, SET_ACTIVITY. Discord rate-limits it (about
+ * 5 per 20 s), so an activity goes out only when its text changes, and at
+ * most every few seconds. Activity type 0 is "Playing <application name>".
  *
- * XIV_DISCORD=0 turns it off; XIV_DISCORD_APP_ID picks another application; XIV_DISCORD_NAME=0
- * leaves the character's name out. The activity clears when the game exits (Discord sees the
- * socket close). */
+ * Where the game is, read in NetworkModule's tick, which we wrap:
+ *
+ * - NetworkModule+0x8 is MainModule. MainModule+0x10+0x4bc is the phase
+ *   controller, and +0x94 on that is its phase.
+ * - Phase 21 is PhaseGame (in the world). The title and the lobby both
+ *   run in BootupManager.
+ * - NetworkModule+0x240 is the LobbyClientModule, which holds the
+ *   character list from the title's login on. See
+ *   client/docs/lobby_protocol.md.
+ *
+ * Who the player is, from the server's packets on the world connection
+ * (autoinput.c's tap):
+ *
+ *   0x013D SetActorName      +0 display name id, +4 the name (ASCII)
+ *   0x0137 SetActorProperty  +0 byte count, then entries {u8 size 1/2/4,
+ *                            u32 id, value} up to the target marker; ids
+ *                            are MurmurHash2 of the property path
+ *   0x01A4 SetCurrentJob     +0 u32 job id (0: none, the class shows)
+ *
+ * These are kept per source actor. We show the ones for the player's own
+ * actor id (actor manager +0x1783c).
+ *
+ * XIV_DISCORD=0 turns it off. XIV_DISCORD_APP_ID picks another
+ * application. XIV_DISCORD_NAME=0 leaves the character's name out. The
+ * activity clears when the game exits, because Discord sees the socket
+ * close.
+ */
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>

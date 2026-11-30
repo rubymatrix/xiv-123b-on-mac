@@ -19,9 +19,12 @@ static uint32_t
 	g_res[GRANULES]; /* granules in the reservation starting here, else 0 */
 static uint8_t g_used[GRANULES]; /* granule belongs to a reservation */
 static uint8_t g_committed[GRANULES * (GRANULE / PAGE) / 8];
-/* pages mapped read-write on the host: a decommit only zeroes them (Windows hands committed pages
- * back zeroed), so the game's allocator committing and decommitting the same pages all the time
- * costs no system calls and no fresh page faults */
+/*
+ * Pages mapped read-write on the host. A decommit only zeroes them, since
+ * Windows hands committed pages back zeroed. The game's allocator commits
+ * and decommits the same pages constantly; this way that costs no system
+ * calls and no fresh page faults.
+ */
 static uint8_t g_mapped[GRANULES * (GRANULE / PAGE) / 8];
 #define BIT(m, p) (((m)[(p) >> 3] >> ((p) & 7)) & 1)
 static volatile uint32_t g_lock;
@@ -183,12 +186,16 @@ int gwin_is_committed(uint32_t addr)
 	return (g_committed[p >> 3] >> (p & 7)) & 1;
 }
 
-/* --- heap -------------------------------------------------------------------------------------
+/*
+ * --- heap
  *
- * Each block has an 8-byte header just below it: the requested size, and a tag with the size
- * class (CLASS_LARGE for blocks that own their own reservation). Small blocks are carved from
- * 256 KB runs per class and recycled through a per-class free list threaded through the blocks.
- * Blocks are 8-byte aligned, as the Win32 heap guarantees on x86. */
+ * Each block has an 8-byte header just below it: the requested size, and a
+ * tag with the size class (CLASS_LARGE for a block with its own
+ * reservation).
+ * - Small blocks are cut from 256 KB runs per class, and recycled through a
+ *   free list per class, linked through the blocks.
+ * - Blocks are 8-byte aligned, as the Win32 heap guarantees on x86.
+ */
 #define TAG 0x48500000u
 #define CLASS_LARGE 0xFFFFu
 #define RUN 0x40000u

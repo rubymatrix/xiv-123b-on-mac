@@ -4,10 +4,12 @@ import android.content.Intent;
 
 import org.libsdl.app.SDLActivity;
 
-/* The game: SDL's activity, running libmain.so (platforms/android/xivboot_android.c). The sign-in screen
- * (SignInActivity) starts it with the session, the server and the lobby, which become SDL_main's
- * arguments: --xiv-session <56 hex>, --xiv-server <host>, --xiv-lobby <host>. Started without them
- * (adb, a scripted run), run.args says what to do. */
+/*
+ * The game: SDL's activity, running libmain.so (platforms/android/xivboot_android.c).
+ * SignInActivity starts it with the session, server and lobby. They become SDL_main's
+ * arguments: --xiv-session <56 hex>, --xiv-server <host>, --xiv-lobby <host>.
+ * Started without them (from adb or a script), the game follows run.args.
+ */
 public final class MainActivity extends SDLActivity {
     @Override
     protected String[] getLibraries() {
