@@ -672,6 +672,9 @@ fn is_disc(dir: &Path) -> bool {
     dir.join("ffxivsetup.exe").is_file() && dir.join("data").join("data1.hdr").is_file()
 }
 
+/// The install's steps: check, unpack, read the image, the sources, install.
+pub const STEPS: u32 = 5;
+
 pub fn install(a: &InstallArgs, report: &mut dyn FnMut(Progress)) -> Result<(), String> {
     let result = install_in(a, report);
     let _ = std::fs::remove_dir_all(a.work_dir);
@@ -679,7 +682,6 @@ pub fn install(a: &InstallArgs, report: &mut dyn FnMut(Progress)) -> Result<(), 
 }
 
 fn install_in(a: &InstallArgs, report: &mut dyn FnMut(Progress)) -> Result<(), String> {
-    const STEPS: u32 = 5;
     let step = |n: u32, label: &str| Progress {
         step: n,
         steps: STEPS,

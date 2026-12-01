@@ -8,6 +8,9 @@ PatchServer   a static folder: manifest.json (made by the launcher's own
               make-manifest), news.json, the patches (tiny ZiPatch files from
               zipatch.py), and runtime.json for the client check. It honours
               Range requests, and can drop a download partway or serve slowly.
+BahamutServer BahamutXIV's account API under /api/v1: accounts, sessions,
+              the session check and sign-out, with its JSON error shape. It
+              can answer 429 with Retry-After, and end every session.
 closed_url()  a URL nothing listens on, for a server that is down.
 
 Each records the requests it got (`requests`) for the tests to read.
@@ -56,6 +59,113 @@ class _Server:
             self.httpd.shutdown()
             self.httpd.server_close()
             self.httpd = None
+
+
+class BahamutServer(_Server):
+    """Accounts in `users` ({name: password}); sessions in `sessions`.
+
+    `rate_limited` (seconds) makes the next sign-in or sign-up answer 429.
+    `end_sessions()` ends them all, as an expiry would.
+    """
+
+    def __init__(self, users=None):
+        super().__init__()
+        self.users = dict(users or {'tester': 'secret12'})
+        self.sessions = {}
+        self.rate_limited = 0
+
+    @property
+    def base(self):
+        return self.url + '/api/v1'
+
+    def end_sessions(self):
+        self.sessions.clear()
+
+    def handler(self):
+        server = self
+
+        class H(BaseHTTPRequestHandler):
+            """Answers the account API."""
+
+            def log_message(self, *a):
+                pass
+
+            def answer(self, status, body=None, headers=()):
+                data = json.dumps(body).encode() if body is not None else b''
+                self.send_response(status)
+                for k, v in headers:
+                    self.send_header(k, v)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            def error(self, status, code, message, headers=()):
+                self.answer(status, {
+                    'error': {
+                        'code': code,
+                        'message': message
+                    }
+                }, headers)
+
+            def record(self, body=None):
+                server.requests.append({
+                    'method': self.command,
+                    'path': self.path,
+                    'auth': self.headers.get('Authorization'),
+                    'body': body
+                })
+
+            # The names BaseHTTPRequestHandler calls.
+            def do_POST(self):  # pylint: disable=invalid-name
+                n = int(self.headers.get('Content-Length', 0))
+                body = json.loads(self.rfile.read(n) or b'{}')
+                self.record(body)
+                if server.rate_limited:
+                    wait = server.rate_limited
+                    server.rate_limited = 0
+                    return self.error(429, 'rate_limited', 'Slow down',
+                                      [('Retry-After', str(wait))])
+                user, password = body.get('username'), body.get('password')
+                if self.path == '/api/v1/accounts':
+                    if user in server.users:
+                        return self.error(409, 'username_taken', 'Taken')
+                    if len(password or '') < 8:
+                        return self.error(400, 'validation_error',
+                                          'Password too short')
+                    server.users[user] = password
+                    return self.answer(201, {
+                        'username': user,
+                        'created_at': '2026-11-30T00:00:00Z'
+                    })
+                if self.path == '/api/v1/sessions':
+                    if server.users.get(user) != password:
+                        return self.error(401, 'invalid_credentials', 'No')
+                    sid = secrets.token_hex(28)
+                    server.sessions[sid] = user
+                    return self.answer(
+                        200, {
+                            'session_id': sid,
+                            'username': user,
+                            'expires_at': '2026-12-31T00:00:00Z'
+                        })
+                return self.error(404, 'not_found', 'No such endpoint')
+
+            def do_GET(self):  # pylint: disable=invalid-name
+                self.record()
+                if self.path != '/api/v1/sessions/current':
+                    return self.error(404, 'not_found', 'No such endpoint')
+                token = (self.headers.get('Authorization') or '')[7:]
+                if token in server.sessions:
+                    return self.answer(200, {'valid': True})
+                return self.answer(401, {'valid': False})
+
+            def do_DELETE(self):  # pylint: disable=invalid-name
+                self.record()
+                server.sessions.pop(self.path.rsplit('/', 1)[-1], None)
+                self.answer(204)
+
+        return H
 
 
 class LoginServer(_Server):

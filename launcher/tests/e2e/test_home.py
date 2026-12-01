@@ -4,6 +4,8 @@ What a fresh one shows, the servers offered for a new account, an older
 launcher's remembered sign-in, and its own update check.
 """
 
+import os
+
 from harness import LauncherTest, installed_game, server_entry
 from servers import LoginServer, PatchServer
 
@@ -82,3 +84,25 @@ class Remembered(Servers):
         self.assertEqual([(a['user'], a['server']['name'])
                           for a in saved['accounts']],
                          [('tester', 'Listed server')])
+
+
+class Leftovers(LauncherTest):
+    """What a run stopped partway left behind, at the next start."""
+
+    def setUpHome(self):
+        for parts in (('cache', 'disc', 'image'),
+                      ('client', 'builds', '0.2.0.partial')):
+            os.makedirs(self.home.sub(*parts), exist_ok=True)
+        os.makedirs(self.home.sub('cache', 'installer'), exist_ok=True)
+        part = self.home.sub('cache', 'installer', 'ffxiv_installer.7z.part')
+        with open(part, 'wb') as f:
+            f.write(b'half')
+
+    def test_unresumable_work_goes_and_downloads_stay(self):
+        self.d.wait_shown('#fr-game')
+        self.assertFalse(os.path.exists(self.home.sub('cache', 'disc')))
+        self.assertFalse(
+            os.path.exists(self.home.sub('client', 'builds', '0.2.0.partial')))
+        self.assertTrue(
+            os.path.exists(
+                self.home.sub('cache', 'installer', 'ffxiv_installer.7z.part')))

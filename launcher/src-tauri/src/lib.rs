@@ -1,3 +1,4 @@
+pub mod bahamut;
 pub mod client;
 pub mod deck;
 pub mod disc;
@@ -22,7 +23,7 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
-use manifest::{Manifest, Server};
+use manifest::{Auth, Manifest, Server};
 use patcher::{InstallState, Progress};
 use settings::{Account, Settings};
 
@@ -120,9 +121,17 @@ fn status(state: &AppState) -> Status {
         .map(|m| m.servers.clone())
         .unwrap_or_default();
     servers.iter_mut().for_each(Server::fill_signup);
-    for s in &settings.servers {
+    for s in settings.servers.iter().cloned() {
         if !servers.iter().any(|x| x.name == s.name) {
-            servers.push(s.clone());
+            servers.push(s);
+        }
+    }
+    // the built-in servers come second, after the first one the patch server lists
+    let mut at = servers.len().min(1);
+    for s in settings::built_in() {
+        if !servers.iter().any(|x| x.name == s.name) {
+            servers.insert(at, s);
+            at += 1;
         }
     }
     let update = match (&*manifest, settings.game_dir.as_deref()) {
@@ -336,6 +345,9 @@ fn check_server(s: &Server) -> Result<(), String> {
     if s.login_url.trim().is_empty() {
         return Err(format!("{}: the sign-in address is missing.", s.name));
     }
+    if s.auth == Auth::Bahamut {
+        bahamut::check_base(&s.login_url)?;
+    }
     Ok(())
 }
 
@@ -383,15 +395,18 @@ async fn add_account_inner(
     if user.is_empty() || account.password.is_empty() {
         return Err("Enter your account name and password.".into());
     }
-    let session = match account.email.as_deref() {
-        Some(email) => {
+    let base = server.login_url.as_str();
+    let session = match (server.auth, account.email.as_deref()) {
+        (Auth::Bahamut, Some(_)) => bahamut::sign_up(base, &user, &account.password).await?,
+        (Auth::Bahamut, None) => bahamut::sign_in(base, &user, &account.password).await?,
+        (Auth::Meteor, Some(email)) => {
             let url = server
                 .signup_url
                 .clone()
                 .ok_or("This server doesn't take new accounts here.")?;
             login::sign_up(&url, &user, &account.password, email.trim()).await?
         }
-        None => login::sign_in(&server.login_url, &user, &account.password).await?,
+        (Auth::Meteor, None) => login::sign_in(base, &user, &account.password).await?,
     };
 
     let mut settings = state.settings.lock().unwrap().clone();
@@ -510,7 +525,7 @@ async fn sign_in_inner(
         }
         None => return Err("Enter your password.".into()),
     };
-    let session = login::sign_in(&account.server.login_url, &account.user, &password).await?;
+    let session = server_sign_in(&account.server, &account.user, &password).await?;
     if let (true, Some(p)) = (save_password, given) {
         secrets::set(&account.id, &p)?;
         let mut settings = state.settings.lock().unwrap().clone();
@@ -527,13 +542,70 @@ async fn sign_in_inner(
     Ok(status(&state))
 }
 
+async fn server_sign_in(server: &Server, user: &str, password: &str) -> Result<String, String> {
+    match server.auth {
+        Auth::Meteor => login::sign_in(&server.login_url, user, password).await,
+        Auth::Bahamut => bahamut::sign_in(&server.login_url, user, password).await,
+    }
+}
+
 #[tauri::command]
-fn sign_out(state: State<'_, AppState>) -> Result<Status, String> {
+async fn sign_out(state: State<'_, AppState>) -> Result<Status, String> {
     if state.update.lock().unwrap().is_some() {
         return Err("wait for the update to finish".into());
     }
-    *state.session.lock().unwrap() = None;
+    let ended = state.session.lock().unwrap().take();
+    if let Some(s) = ended {
+        let server = state
+            .settings
+            .lock()
+            .unwrap()
+            .account(&s.account)
+            .map(|a| a.server.clone());
+        if let Some(server) = server.filter(|sv| sv.auth == Auth::Bahamut) {
+            logging::info("sign out: ending the session on the server");
+            bahamut::sign_out(&server.login_url, &s.id).await;
+        }
+    }
     Ok(status(&state))
+}
+
+/// A Bahamut session can end on the server (expiry, a sign-in elsewhere). Checked right before
+/// Play: an ended one signs in again with the saved password, or asks for it.
+async fn fresh_session(state: &AppState, session: Session) -> Result<Session, String> {
+    let account = state
+        .settings
+        .lock()
+        .unwrap()
+        .account(&session.account)
+        .cloned()
+        .ok_or("that account is gone")?;
+    if account.server.auth != Auth::Bahamut {
+        return Ok(session);
+    }
+    match bahamut::check(&account.server.login_url, &session.id).await {
+        bahamut::Check::Valid => return Ok(session),
+        bahamut::Check::Unknown => {
+            logging::info("session check: no clear answer, playing on");
+            return Ok(session);
+        }
+        bahamut::Check::Ended => logging::info("session check: the server ended it"),
+    }
+    let password = account
+        .save_password
+        .then(|| secrets::get(&account.id))
+        .flatten();
+    let Some(password) = password else {
+        *state.session.lock().unwrap() = None;
+        return Err("Your session ended. Sign in again.".into());
+    };
+    let id = bahamut::sign_in(&account.server.login_url, &account.user, &password).await?;
+    let fresh = Session {
+        account: account.id,
+        id,
+    };
+    *state.session.lock().unwrap() = Some(fresh.clone());
+    Ok(fresh)
 }
 
 async fn play_inner(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
@@ -543,6 +615,7 @@ async fn play_inner(app: AppHandle, state: State<'_, AppState>) -> Result<(), St
         .unwrap()
         .clone()
         .ok_or("sign in first")?;
+    let session = fresh_session(&state, session).await?;
     let st = status(&state);
     if st.updating {
         return Err("wait for the update to finish".into());
@@ -837,6 +910,8 @@ fn mirror_url() -> Result<String, String> {
 struct MirrorProgress {
     done: u64,
     total: u64,
+    /// the download is the first of these: the install's own steps follow it
+    steps: u32,
 }
 
 /// Downloads the game's installer from the mirror (resuming a download stopped earlier), then
@@ -877,7 +952,14 @@ async fn install_from_mirror(app: AppHandle, state: State<'_, AppState>) -> Resu
         download::fetch_unchecked(&state.client, &url, &dest, total, &disc::CANCEL, |done| {
             if done == total || last.elapsed().as_millis() >= 250 {
                 last = std::time::Instant::now();
-                let _ = emitter.emit("mirror-progress", MirrorProgress { done, total });
+                let _ = emitter.emit(
+                    "mirror-progress",
+                    MirrorProgress {
+                        done,
+                        total,
+                        steps: disc::STEPS + 1,
+                    },
+                );
             }
         })
         .await
@@ -905,6 +987,76 @@ async fn install_from_mirror(app: AppHandle, state: State<'_, AppState>) -> Resu
     logging::failed("install", r)
 }
 
+/// The server at an address the player typed: a Bahamut account API when one answers there
+/// (https, or http on this computer, at the address's port or the usual ones), else Meteor's web
+/// server and its sign-in page.
+#[tauri::command]
+async fn find_server(address: String) -> Result<Server, String> {
+    let addr = address.trim().trim_end_matches('/').to_string();
+    if addr.is_empty() {
+        return Err("Type the server's address.".into());
+    }
+    let (scheme, rest) = match addr.split_once("://") {
+        Some((s, r)) => (Some(s.to_ascii_lowercase()), r.to_string()),
+        None => (None, addr.clone()),
+    };
+    let hostport = rest.split('/').next().unwrap_or("").to_string();
+    let host = match hostport.strip_prefix('[') {
+        Some(v6) => format!("[{}]", v6.split(']').next().unwrap_or("")),
+        None => hostport.split(':').next().unwrap_or("").to_string(),
+    };
+    let port = hostport.rsplit_once(':').map(|(_, p)| p.to_string()).filter(|p| !p.contains(']'));
+    let local = bahamut::is_loopback(&host);
+    let mut bases = Vec::new();
+    let with = |scheme: &str, port: Option<&str>| match port {
+        Some(p) => format!("{scheme}://{host}:{p}/api/v1"),
+        None => format!("{scheme}://{host}/api/v1"),
+    };
+    match (scheme.as_deref(), port.as_deref()) {
+        (Some(s), p) => bases.push(with(s, p)),
+        (None, Some(p)) => {
+            bases.push(with("https", Some(p)));
+            if local {
+                bases.push(with("http", Some(p)));
+            }
+        }
+        (None, None) => {
+            bases.push(with("https", None));
+            if local {
+                bases.push(with("http", Some("8080")));
+            }
+        }
+    }
+    for base in bases {
+        if bahamut::check_base(&base).is_ok() && bahamut::answers_at(&base).await {
+            logging::info(format!("find server {addr}: Bahamut at {base}"));
+            return Ok(Server {
+                name: host.clone(),
+                auth: Auth::Bahamut,
+                login_url: base,
+                signup_url: None,
+                lobby_host: host.trim_matches(['[', ']']).to_string(),
+            });
+        }
+    }
+    let web = match (scheme.as_deref(), port.as_deref()) {
+        (Some(s), Some(p)) => format!("{s}://{host}:{p}"),
+        (Some(s), None) => format!("{s}://{host}"),
+        (None, Some(p)) => format!("http://{host}:{p}"),
+        (None, None) => format!("http://{host}:54993"),
+    };
+    logging::info(format!("find server {addr}: no Bahamut API, Meteor's web server at {web}"));
+    let mut server = Server {
+        name: host.clone(),
+        auth: Auth::Meteor,
+        login_url: format!("{web}/account/content/ffxivlogin"),
+        signup_url: None,
+        lobby_host: host.trim_matches(['[', ']']).to_string(),
+    };
+    server.fill_signup();
+    Ok(server)
+}
+
 /// Opens the folder of logs in the system's file browser.
 #[tauri::command]
 fn open_logs(app: AppHandle) -> Result<(), String> {
@@ -915,6 +1067,47 @@ fn open_logs(app: AppHandle) -> Result<(), String> {
     app.opener()
         .open_path(dir.to_string_lossy(), None::<&str>)
         .map_err(|e| e.to_string())
+}
+
+fn dir_size(dir: &std::path::Path) -> u64 {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| match e.file_type() {
+            Ok(t) if t.is_dir() => dir_size(&e.path()),
+            _ => e.metadata().map(|m| m.len()).unwrap_or(0),
+        })
+        .sum()
+}
+
+/// What a run stopped partway leaves that nothing can pick up again: a disc install's work
+/// folder (the unpacked image, often 10 GB) and a client build being copied into place.
+/// Downloads (`.part` files) stay: the next update or installer download resumes them.
+fn sweep(app: &AppHandle) {
+    let mut gone = Vec::new();
+    if let Ok(cache) = cache_dir(app) {
+        gone.push(cache.join("disc"));
+    }
+    if let Some(root) = client::client_root() {
+        let builds = root.join("builds");
+        for e in std::fs::read_dir(&builds).into_iter().flatten().flatten() {
+            if e.file_name().to_string_lossy().ends_with(".partial") {
+                gone.push(e.path());
+            }
+        }
+    }
+    for d in gone.into_iter().filter(|d| d.exists()) {
+        let size = dir_size(&d);
+        match std::fs::remove_dir_all(&d) {
+            Ok(()) => logging::info(format!(
+                "removed what a stopped run left: {} ({:.1} GB)",
+                d.display(),
+                size as f64 / 1e9
+            )),
+            Err(e) => logging::error(format!("could not remove {}: {e}", d.display())),
+        }
+    }
 }
 
 /// The launcher's identifier was com.joshuat.xiv-launcher: its folders move to the new one's
@@ -971,6 +1164,7 @@ pub fn run() {
             if let Ok(d) = data_dir(app.handle()) {
                 client::set_root(d.join("client"));
             }
+            sweep(app.handle());
             let src = client::source();
             logging::info(format!("client sources: {}", src.dir.display()));
             logging::info(format!("client Play runs: {}", client::xivboot(&src).display()));
@@ -1018,6 +1212,7 @@ pub fn run() {
             sign_out,
             play,
             open_logs,
+            find_server,
             client_status,
             install_from_disc,
             install_from_mirror,

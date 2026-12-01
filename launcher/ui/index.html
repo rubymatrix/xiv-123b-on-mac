@@ -47,7 +47,6 @@
         </div>
       </div>
       <p id="setup-error" class="error" role="alert"></p>
-      <a href="#" class="open-log">Open the log</a>
     </div>
 
     <div id="fr-account" class="fr-pane" hidden>
@@ -113,7 +112,6 @@
           </label>
           <label class="check"><input id="remember" type="checkbox"> <span class="keep-label">Keep password in Keychain</span></label>
           <p id="signin-error" class="error" role="alert"></p>
-          <a href="#" class="open-log">Open the log</a>
           <button id="signin" class="cta" type="submit">LOG IN</button>
         </form>
 
@@ -125,7 +123,6 @@
           <div class="progress"><span id="bar"></span></div>
           <p id="bytes-line" class="st-line"></p>
           <p id="play-error" class="error" role="alert"></p>
-          <a href="#" class="open-log">Open the log</a>
           <button id="action" class="cta" disabled>PLAY</button>
         </div>
         <p id="launcher-update" class="links" hidden><a href="#" id="launcher-update-link"></a></p>
@@ -148,7 +145,7 @@
               <div id="acct-servers" class="srv-list"></div>
               <div id="acct-other" hidden>
                 <label>Server address
-                  <input id="acct-address" spellcheck="false" placeholder="play.example.net or 192.168.1.20">
+                  <input id="acct-address" spellcheck="false" placeholder="play.example.net or 127.0.0.1:8080">
                 </label>
                 <details id="acct-manual">
                   <summary>Enter the addresses by hand</summary>
@@ -170,7 +167,7 @@
                 <label>Repeat password
                   <input id="acct-repeat" type="password" autocomplete="new-password">
                 </label>
-                <label>E-mail
+                <label id="acct-email-row">E-mail
                   <input id="acct-email" type="email" spellcheck="false">
                 </label>
               </div>
@@ -179,7 +176,6 @@
             </div>
           </div>
           <p id="acct-error" class="error" role="alert"></p>
-          <a href="#" class="open-log">Open the log</a>
           <div class="af-foot">
             <button type="button" class="ghost" id="acct-cancel">Cancel</button>
             <button id="acct-save" class="cta small-cta" type="submit">SAVE ACCOUNT</button>
@@ -248,6 +244,9 @@
       </footer>
     </form>
   </dialog>
+
+  <!-- Errors and notices; in the top layer, so they show over a dialog too -->
+  <div id="toasts" popover="manual" aria-live="polite"></div>
 
   <script src="app.js"></script>
 </body>

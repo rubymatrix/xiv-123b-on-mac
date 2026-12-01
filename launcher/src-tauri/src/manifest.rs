@@ -47,9 +47,22 @@ pub struct Patch {
     pub sha256: String,
 }
 
+/// How a server signs accounts in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Auth {
+    /// Meteor's web server: HTML sign-in and sign-up pages (login.rs).
+    #[default]
+    Meteor,
+    /// BahamutXIV's JSON API (bahamut.rs); `login_url` is the API's base, `…/api/v1`.
+    Bahamut,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Server {
     pub name: String,
+    #[serde(default)]
+    pub auth: Auth,
     /// Where accounts sign in (Meteor's web server: `http://host:54993/account/content/ffxivlogin`).
     pub login_url: String,
     /// Where accounts are created (Meteor's web server: `http://host:54993/account/content/signup`).
@@ -63,7 +76,7 @@ impl Server {
     /// Project Meteor keeps account creation beside its sign-in page; fill that in when a server
     /// doesn't say.
     pub fn fill_signup(&mut self) {
-        if self.signup_url.is_none() {
+        if self.signup_url.is_none() && self.auth == Auth::Meteor {
             if let Some(base) = self.login_url.strip_suffix("account/content/ffxivlogin") {
                 self.signup_url = Some(format!("{base}account/content/signup"));
             } else if let Some(base) = self.login_url.strip_suffix("login/") {
@@ -121,6 +134,7 @@ mod tests {
     fn signup_beside_sign_in() {
         let mut s = Server {
             name: "m".into(),
+            auth: Auth::Meteor,
             login_url: "http://h:8000/login/".into(),
             signup_url: None,
             lobby_host: "h".into(),

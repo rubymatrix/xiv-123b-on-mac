@@ -104,6 +104,7 @@ function installLines(title, detail = '', fraction = 0) {
 async function installFromDisc(image) {
   if (installing || updating) return;
   installing = true;
+  stepsBefore = 0;
   $('setup-error').textContent = '';
   installLines('Checking your disc image…');
   render(status);
@@ -121,10 +122,18 @@ async function installFromDisc(image) {
   autoUpdate();
 }
 
+// The bar covers the whole install: each step is its share of it, the download from the mirror
+// (when there is one) the first.
+let stepsBefore = 0;
+const overall = (step, steps, fraction) => (step - 1 + Math.min(1, fraction ?? 0)) / steps;
+const pctOf = (f) => ` \u00b7 ${Math.floor(f * 100)}%`;
+
 listen('install-progress', (e) => {
   const p = e.payload;
-  const pct = p.fraction != null ? ` · ${Math.floor(p.fraction * 100)}%` : '';
-  installLines(p.label, `Step ${p.step} of ${p.steps}${pct}`, p.fraction ?? 0);
+  const step = p.step + stepsBefore;
+  const steps = p.steps + stepsBefore;
+  const f = overall(step, steps, p.fraction);
+  installLines(p.label, `Step ${step} of ${steps}${pctOf(f)}`, f);
 });
 
 $('choose-image').addEventListener('click', pickDiscImage);
@@ -135,6 +144,7 @@ async function installFromMirror() {
   $('setup-error').textContent = '';
   installLines('Downloading the installer\u2026');
   samples = [];
+  stepsBefore = 1;
   render(status);
   let result;
   try {
@@ -152,10 +162,12 @@ async function installFromMirror() {
 $('download-installer').addEventListener('click', installFromMirror);
 
 listen('mirror-progress', (e) => {
-  const { done, total } = e.payload;
+  const { done, total, steps } = e.payload;
+  stepsBefore = 1;
   const rate = measure(performance.now(), done);
   const speed = rate > 1e4 ? ` \u00b7 ${(rate / 1e6).toFixed(1)} MB/s` : '';
-  installLines('Downloading the installer', `${gb(done)} of ${gb(total)}${speed}`, total ? done / total : 0);
+  const f = overall(1, steps, total ? done / total : 0);
+  installLines('Downloading the installer', `Step 1 of ${steps} \u00b7 ${gb(done)} of ${gb(total)}${speed}`, f);
 });
 $('fr-cancel').addEventListener('click', (ev) => {
   ev.preventDefault();
@@ -192,9 +204,9 @@ window.__TAURI__.webview.getCurrentWebview().onDragDropEvent((e) => {
 const OTHER = '__other';
 let signUp = false;
 
-function serverChoice(value, title, sub, checked) {
+function serverChoice(value, title, sub, checked, kind = '') {
   const label = document.createElement('label');
-  label.className = 'srv';
+  label.className = `srv ${kind}`.trim();
   const input = document.createElement('input');
   input.type = 'radio';
   input.name = 'acct-server';
@@ -212,7 +224,12 @@ function serverChoice(value, title, sub, checked) {
   return label;
 }
 
-// Meteor's web server answers sign-in on this port and page unless the address says otherwise.
+// Rows with art of their own (style.css: .srv.art): Bahamut servers, and Hyperion by name.
+const serverArt = (srv) => (srv.auth === 'bahamut' ? 'art bahamut' : srv.name === 'Hyperion' ? 'art hyperion' : '');
+const serverKind = (srv) => `${srv.auth === 'bahamut' ? 'BahamutXIV' : 'Project Meteor'} \u00b7 ${srv.lobby_host}`;
+
+// What the address fields say before a look-up: the addresses typed by hand win. A sign-in page
+// under /api/v1 is a Bahamut account API.
 function otherServer() {
   const addr = $('acct-address').value.trim().replace(/\/+$/, '');
   let host = addr;
@@ -229,12 +246,21 @@ function otherServer() {
     login = `http://${addr}${addr.includes(':') ? '' : ':54993'}/account/content/ffxivlogin`;
   }
   const typed = (id) => $(id).value.trim();
+  const loginUrl = typed('acct-login-url') || login;
   return {
     name: host,
-    login_url: typed('acct-login-url') || login,
+    auth: /\/api\/v1\/?$/.test(loginUrl) ? 'bahamut' : 'meteor',
+    login_url: loginUrl,
     lobby_host: typed('acct-lobby') || host,
     signup_url: typed('acct-signup-url') || null,
   };
+}
+
+// The server behind a typed address: asked of the address itself, unless the addresses were
+// typed by hand.
+async function lookUpOther() {
+  if ($('acct-login-url').value.trim()) return otherServer();
+  return invoke('find_server', { address: $('acct-address').value });
 }
 
 function chosenServer() {
@@ -258,7 +284,10 @@ function serverChanged() {
   const srv = chosenServer();
   const name = srv?.name || 'the server';
   $('acct-heading').textContent = signUp ? `Create an account on ${name}` : `Sign in to ${name}`;
-  const canSignUp = !!srv?.signup_url;
+  const bahamut = srv?.auth === 'bahamut';
+  // Bahamut accounts have no e-mail; a typed address is looked up when saved
+  $('acct-email-row').hidden = bahamut;
+  const canSignUp = bahamut || other || !!srv?.signup_url;
   $('acct-to-signup').parentElement.hidden = !canSignUp && !signUp;
   if (signUp && !canSignUp) setSignUp(false);
 }
@@ -274,7 +303,7 @@ function openAccountForm(host) {
   $('acct-manual').open = false;
   const servers = status?.servers || [];
   $('acct-servers').replaceChildren(
-    ...servers.map((srv, n) => serverChoice(srv.name, srv.name, srv.lobby_host, n === 0)),
+    ...servers.map((srv, n) => serverChoice(srv.name, srv.name, serverKind(srv), n === 0, serverArt(srv))),
     serverChoice(OTHER, 'Another server', 'Type the address its website gives you', !servers.length),
   );
   setSignUp(false);
@@ -289,11 +318,19 @@ $('account-form').addEventListener('submit', (ev) => {
   ev.preventDefault();
   const fail = (msg) => { $('acct-error').textContent = msg; };
   fail('');
-  const server = chosenServer();
-  if (!server || !server.lobby_host || !server.login_url) return fail('Choose a server, or type its address.');
+  const other = document.querySelector('input[name="acct-server"]:checked')?.value === OTHER;
+  if (other && !$('acct-address').value.trim()) return fail('Type the server’s address.');
   if (signUp && $('acct-password').value !== $('acct-repeat').value) return fail('The passwords don’t match.');
   busy($('acct-save'), signUp ? 'CREATING…' : 'SIGNING IN…', async () => {
     try {
+      const server = other ? await lookUpOther() : chosenServer();
+      if (!server || !server.lobby_host || !server.login_url) return fail('Choose a server, or type its address.');
+      if (signUp && server.auth === 'bahamut') {
+        const n = [...$('acct-user').value.trim()].length;
+        const p = [...$('acct-password').value].length;
+        if (n < 3 || n > 32) return fail('The account name must be 3 to 32 characters.');
+        if (p < 8 || p > 128) return fail('The password must be 8 to 128 characters.');
+      }
       const s = await invoke('add_account', {
         account: {
           label: '',
@@ -310,9 +347,32 @@ $('account-form').addEventListener('submit', (ev) => {
       autoUpdate();
     } catch (e) {
       fail(String(e));
+      waitOut(String(e), $('acct-save'));
     }
   });
 });
+
+// A server that says how long to wait before the next try: the button waits that long.
+function waitOut(message, button) {
+  const m = /Try again in (\d+) seconds/.exec(message);
+  if (!m) return;
+  let left = Number(m[1]);
+  let label = null;
+  // first tick after the busy label is gone, so the wait ends on the button's own label
+  const tick = () => {
+    label ??= button.textContent;
+    if (left <= 0) {
+      button.disabled = false;
+      button.textContent = label;
+      return;
+    }
+    button.disabled = true;
+    button.textContent = `WAIT ${left}s`;
+    left -= 1;
+    setTimeout(tick, 1000);
+  };
+  setTimeout(tick, 0);
+}
 
 $('acct-cancel').addEventListener('click', () => $('account-dlg').close());
 $('account-dlg-close').addEventListener('click', () => $('account-dlg').close());
@@ -466,6 +526,7 @@ $('signin-form').addEventListener('submit', (ev) => {
       autoUpdate();
     } catch (e) {
       $('signin-error').textContent = String(e);
+      waitOut(String(e), $('signin'));
     }
   });
 });
@@ -636,7 +697,8 @@ listen('client-fallback', (e) => { $('play-error').textContent = e.payload; });
 // The launcher's own client being built (or rebuilt) before Play.
 listen('client-progress', (e) => {
   const p = e.payload;
-  lines({ title: p.label, time: `Step ${p.step} of ${p.steps}`, bytes: p.detail, bar: p.fraction ?? 0 });
+  const f = overall(p.step, p.steps, p.fraction);
+  lines({ title: p.label, time: `Step ${p.step} of ${p.steps}${pctOf(f)}`, bytes: p.detail, bar: f });
 });
 listen('launcher-update-progress', (e) => { $('launcher-update-link').textContent = e.payload; });
 
@@ -794,7 +856,77 @@ $('s-save').addEventListener('click', async (ev) => {
   }
 });
 
-for (const link of document.querySelectorAll('.open-log, .open-logs')) {
+// --- toasts -----------------------------------------------------------------
+
+const TOAST_ICONS = {
+  error: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg>',
+  ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>',
+};
+let lastToast = { text: '', at: 0 };
+
+function dismiss(el) {
+  if (el.classList.contains('leaving')) return;
+  el.classList.add('leaving');
+  setTimeout(() => {
+    el.remove();
+    if (!$('toasts').children.length) $('toasts').hidePopover?.();
+  }, 230);
+}
+
+// A message in the corner: errors stay 10 s with a way to the log, notices 5 s.
+function toast(text, kind = 'error') {
+  text = String(text).trim();
+  if (!text) return;
+  const now = Date.now();
+  if (text === lastToast.text && now - lastToast.at < 1500) return;
+  lastToast = { text, at: now };
+  const host = $('toasts');
+  const el = document.createElement('div');
+  el.className = `toast is-${kind}`;
+  el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+  el.innerHTML = TOAST_ICONS[kind] || '';
+  const msg = document.createElement('div');
+  msg.className = 'msg';
+  msg.textContent = text;
+  const x = document.createElement('button');
+  x.className = 'x';
+  x.setAttribute('aria-label', 'Dismiss');
+  x.textContent = '\u00d7';
+  x.addEventListener('click', () => dismiss(el));
+  el.append(msg, x);
+  if (kind === 'error') {
+    const acts = document.createElement('div');
+    acts.className = 'acts';
+    const log = document.createElement('a');
+    log.href = '#';
+    log.textContent = 'Open the log';
+    log.addEventListener('click', (ev) => {
+      ev.preventDefault();
+      invoke('open_logs').catch(() => {});
+    });
+    acts.append(log);
+    el.append(acts);
+  }
+  while (host.children.length >= 3) host.firstElementChild.remove();
+  host.append(el);
+  // shown again each time, so it sits above a dialog opened since
+  host.hidePopover?.();
+  host.showPopover?.();
+  setTimeout(() => dismiss(el), kind === 'error' ? 10000 : 5000);
+}
+
+// Every error the window writes (the .error elements) goes out as a toast.
+const errorWatch = new MutationObserver((changes) => {
+  for (const c of changes) {
+    const el = c.target.nodeType === 1 ? c.target : c.target.parentElement;
+    if (el?.classList.contains('error') && el.textContent.trim()) toast(el.textContent);
+  }
+});
+for (const el of document.querySelectorAll('.error')) {
+  errorWatch.observe(el, { childList: true, characterData: true, subtree: true });
+}
+
+for (const link of document.querySelectorAll('.open-logs')) {
   link.addEventListener('click', (ev) => {
     ev.preventDefault();
     invoke('open_logs').catch(() => {});

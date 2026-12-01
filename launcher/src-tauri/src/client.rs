@@ -62,7 +62,7 @@ pub fn set_root(dir: PathBuf) {
     let _ = ROOT.set(dir);
 }
 
-fn client_root() -> Option<PathBuf> {
+pub fn client_root() -> Option<PathBuf> {
     if let Some(home) = crate::testenv::home() {
         return Some(home.join("client"));
     }

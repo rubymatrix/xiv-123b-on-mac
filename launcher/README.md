@@ -11,6 +11,8 @@ the client's repository, XIV on Anything, and its releases are this repository's
 1. **Accounts**: each account carries its own server and account name, and can keep its password
    in the system keychain (Keychain, Credential Manager, Secret Service) so Play signs in by itself.
    Switch accounts from the top bar. A new account can be created on its server from the launcher.
+   Two kinds of server: Project Meteor (its web server's sign-in pages, `login.rs`) and BahamutXIV
+   (its JSON account API, `bahamut.rs`). A typed address is asked which one it is.
 2. **Patch**: download the retail patches the install is missing and apply them (ZiPatch), with
    rollback when a patch fails partway.
 3. **Build the client**: translate and compile `ffxivgame.exe` into a native client on the player's
@@ -26,7 +28,8 @@ the client's repository, XIV on Anything, and its releases are this repository's
 ```
 src-tauri/    the Tauri app (Rust)
                 lib.rs        commands the window calls, app state
-                login.rs      the server's login page, sign-up
+                login.rs      Meteor's sign-in and sign-up pages
+                bahamut.rs    BahamutXIV's account API
                 settings.rs   settings.json: accounts, game folder, patch options
                 secrets.rs    saved passwords in the system keychain
                 manifest.rs   the patch server's manifest.json (patches and servers)

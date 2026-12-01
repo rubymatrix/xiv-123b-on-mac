@@ -75,6 +75,9 @@ class Accounts(LauncherTest):
     def test_wrong_password_saves_nothing(self):
         self.sign_in('tester', 'nope', wait=False)
         self.d.wait_text('#acct-error', 'Wrong username or password.')
+        # shown as a toast, with the way to the log
+        self.d.wait_text('#toasts', 'Wrong username or password.')
+        self.assertTrue(self.d.shown('#toasts .toast', 'Open the log'))
         self.assertTrue(self.d.shown('#account-form'))
         self.assertEqual(self.accounts(), [])
 

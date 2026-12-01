@@ -52,6 +52,7 @@ each test's folders for a look afterwards.
 | Start: the first run (game files, then an account), listed and own servers, an older launcher's remembered sign-in becoming an account | test_home |
 | Accounts: adding one signs in, wrong password, empty fields, server down, a server by address, a saved password across a restart, typing it after a restart, sign out, switching, rename, remove | test_signin |
 | Sign-up from the account form: passwords that differ, a taken name, a new account | test_signin |
+| BahamutXIV: sign in and up over its JSON API (no e-mail, lengths checked first), its error codes, a rate limit's wait, found from a typed address, sign-out on the server, the session check before Play (signing in again with a saved password, or asking) | test_bahamut |
 | Patching: up to date, applies game and boot patches (writes, deletes), keep patches, a dropped download resumed, a damaged patch refused, Cancel then carry on (no patch fetched twice, the partial one resumed) | test_patch |
 | The manifest from `make-manifest` | test_patch |
 | Disc image install: good `.7z`, bare `.iso`, `.bin`/`.cue`, another file, a damaged image, an archive that won't unpack, Cancel; then the patches | test_disc |
