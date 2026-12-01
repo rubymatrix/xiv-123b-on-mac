@@ -55,13 +55,25 @@ class ClientTest(LauncherTest):
         })
 
     def src(self, *p):
-        return self.home.sub('source', *p)
+        return self.home.sub('client', 'source', *p)
 
     def builds(self):
         return runs(self.src('build-runs.json'))
 
+    def current(self):
+        path = self.home.sub('client', 'current.json')
+        if not os.path.exists(path):
+            return None
+        with open(path, encoding='utf-8') as f:
+            return json.load(f)['version']
+
     def played(self):
-        return runs(self.src('build', 'xivboot-run.json'))
+        # the client records each run beside itself: in the build Play runs
+        version = self.current()
+        if version is None:
+            return []
+        return runs(
+            self.home.sub('client', 'builds', version, 'xivboot-run.json'))
 
     def play(self, expect_runs):
         self.d.wait("action === 'play' && !$('action').disabled", 30)
@@ -98,8 +110,11 @@ class Builds(ClientTest):
         install = runs(self.src('install-runs.json'))[0]['args']
         self.assertIn('--no-unpack', install)
         self.assertEqual(install[install.index('--app-dir') + 1],
-                         self.home.sub('data', 'client'))
+                         self.home.sub('data', 'client', 'app'))
         self.assertEqual(self.stamp(), '0.1.0')
+        self.assertEqual(self.current(), '0.1.0')
+        self.assertEqual(os.listdir(self.home.sub('client', 'builds')),
+                         ['0.1.0'])
         self.assertTrue(self.d.invoke('client_status')['ready'])
         # it matches main now: the next Play builds nothing
         self.play(2)
@@ -113,9 +128,24 @@ class Builds(ClientTest):
         st = self.d.invoke('client_status')
         self.assertEqual((st['ready'], st['built'], st['latest']),
                          (False, '0.1.0', '0.2.0'))
-        self.play(2)
+        # the new build is a new folder: its first run
+        self.play(1)
         self.assertEqual(len(self.builds()), 2)
         self.assertEqual(self.stamp(), '0.2.0')
+        self.assertEqual(os.listdir(self.home.sub('client', 'builds')),
+                         ['0.2.0'])
+
+    def test_a_failed_rebuild_still_plays_the_last_good_client(self):
+        self.sign_in()
+        self.play(1)
+        bump_client(self.repo, '0.2.0')
+        self.patches.file('runtime.json', runtime_json('0.2.0'))
+        with open(self.src('FAIL_BUILD'), 'w', encoding='utf-8') as f:
+            f.write('fail')
+        self.play(2)
+        self.assertEqual(len(self.builds()), 2)
+        self.assertEqual(self.current(), '0.1.0')
+        self.d.wait_text('#play-error', 'The client update failed', 30)
 
 
 class TooNew(ClientTest):

@@ -40,6 +40,8 @@ pub struct Launch<'a> {
     /// macOS: the recompiled client (`xivboot`, or the .app around it).
     pub xivboot: Option<&'a Path>,
     pub log_dir: &'a Path,
+    /// Turns on the game's network logs.
+    pub verbose: bool,
 }
 
 /// Waits until the started game has exited.
@@ -83,8 +85,13 @@ mod platform {
             return Err(format!("{} does not exist", boot.display()));
         }
         std::fs::create_dir_all(l.log_dir).map_err(|e| e.to_string())?;
+        crate::logging::rotate(l.log_dir, "game", 2);
         let log = std::fs::File::create(l.log_dir.join("game.log")).map_err(|e| e.to_string())?;
-        let mut child = Command::new(&boot)
+        let mut cmd = Command::new(&boot);
+        if l.verbose {
+            cmd.env("XIV_NETLOG", "1").env("XIV_WINHTTP_LOG", "1");
+        }
+        let mut child = cmd
             .arg(l.game_dir.join("ffxivgame.exe"))
             .arg(l.game_dir)
             .env("XIV_ARGS", launch_arg(l.session, TICK))

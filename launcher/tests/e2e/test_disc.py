@@ -60,18 +60,16 @@ class DiscTest(LauncherTest):
         self.home.write_settings({'servers': [server_entry(self.login)]})
 
     def install(self, image):
-        self.d.wait("action === 'install'", 30)
-        self.assertIn('Install from your disc image', self.d.text('#time-line'))
+        self.d.wait_shown('#fr-game', timeout=30)
         self.d.answer('open', image)
-        self.d.click('#action', 'INSTALL')
+        self.d.click('#choose-image')
 
     def installs(self):
-        return runs(self.home.sub('source', 'install-runs.json'))
+        return runs(self.home.sub('client', 'source', 'install-runs.json'))
 
     def sign_in_to_patch(self):
-        self.d.wait_shown('#signin-form', timeout=90)
-        self.assertIn('Log in to update it to 1.23b',
-                      self.d.text('#signin-error'))
+        # The account step shows while the game installs.
+        self.d.wait_shown('#account-form', timeout=90)
         self.sign_in()
 
 
@@ -98,19 +96,46 @@ class Good(DiscTest):
             self.assertEqual(f.read(), V1)
         self.assertFalse(os.path.exists(self.home.sub('cache', 'disc')))
 
-    def test_first_run_offers_install_before_sign_in(self):
-        self.d.wait("action === 'install'", 30)
-        self.assertTrue(self.d.js('return $("signin-form").hidden;'))
-        self.assertFalse(self.d.js('return $("setup-links").hidden;'))
-        self.assertTrue(self.d.js('return $("account-row").hidden;'))
+    def test_first_run_offers_install_before_an_account(self):
+        self.d.wait_shown('#fr-game', timeout=30)
+        self.assertTrue(self.d.shown('#use-folder'))
+        self.assertFalse(self.d.shown('#account-form'))
+        self.assertFalse(self.d.shown('#home'))
 
     def test_existing_folder_skips_install(self):
         game = installed_game(self.home.sub('existing'))
-        self.d.wait("action === 'install'", 30)
+        self.d.wait_shown('#fr-game', timeout=30)
         self.d.answer('open', game)
         self.d.click('#use-folder')
-        self.d.wait_shown('#signin-form', timeout=30)
+        self.d.wait_shown('#account-form', timeout=30)
         self.assertEqual(self.home.settings()['game_dir'], game)
+
+
+class Mirror(DiscTest):
+    """Downloading the installer from the mirror, then installing it."""
+
+    def extra_env(self):
+        with open(self.image, 'rb') as f:
+            self.patches.file('ffxiv_installer.7z', f.read())
+        # the connection drops once: the download picks up where it stopped
+        self.patches.drop_first.add('ffxiv_installer.7z')
+        return {
+            'XIV_LAUNCHER_MIRROR_URL':
+                self.patches.url + '/ffxiv_installer.7z'
+        }
+
+    def test_downloads_resumes_then_installs(self):
+        self.d.wait_shown('#fr-game', timeout=30)
+        self.d.click('#download-installer')
+        self.sign_in_to_patch()
+        self.d.wait_text('#status-line', 'The game is up to date.', 90)
+        gets = self.patches.gets('ffxiv_installer.7z')
+        self.assertGreaterEqual(len(gets), 2)
+        self.assertIsNotNone(gets[-1]['range'])
+        self.assertTrue(self.installs()[-1]['done'])
+        self.assertFalse(
+            os.path.exists(
+                self.home.sub('cache', 'installer', 'ffxiv_installer.7z')))
 
 
 class BareIso(DiscTest):
@@ -169,9 +194,9 @@ class WrongHash(DiscTest):
         with open(other, 'wb') as f:
             f.write(b'not a disc')
         self.install(other)
-        self.d.wait_text('#play-error', WRONG, 30)
+        self.d.wait_text('#setup-error', WRONG, 30)
         self.assertEqual(self.installs(), [])
-        self.assertEqual(self.action()['kind'], 'install')
+        self.assertTrue(self.d.shown('#fr-game'))
 
     def test_same_size_other_bytes_is_damaged(self):
         bad = os.path.join(self.files, 'bad.7z')
@@ -180,7 +205,7 @@ class WrongHash(DiscTest):
         with open(bad, 'wb') as f:
             f.write(data)
         self.install(bad)
-        self.d.wait_text('#play-error', DAMAGED, 30)
+        self.d.wait_text('#setup-error', DAMAGED, 30)
         self.assertEqual(self.installs(), [])
 
 
@@ -202,7 +227,7 @@ class DamagedArchive(DiscTest):
 
     def test_an_archive_that_will_not_unpack(self):
         self.install(self.image)
-        self.d.wait_text('#play-error', "couldn't be unpacked", 30)
+        self.d.wait_text('#setup-error', "couldn't be unpacked", 30)
         self.assertEqual(self.installs(), [])
         self.assertFalse(os.path.exists(self.home.sub('cache', 'disc')))
 
@@ -219,10 +244,10 @@ class Cancel(DiscTest):
         while not self.installs():
             self.assertLess(time.time(), deadline, 'the install never started')
             time.sleep(0.2)
-        self.d.wait("action === 'cancel-install'")
-        self.d.click('#action', 'CANCEL')
-        self.d.wait_text('#play-error', 'Cancelled.', 30)
+        self.d.wait_shown('#fr-cancel')
+        self.d.click('#fr-cancel')
+        self.d.wait_text('#setup-error', 'Cancelled.', 30)
         self.assertFalse(self.installs()[-1]['done'])
         self.assertIsNone(self.home.settings().get('game_dir'))
-        self.assertEqual(self.action()['kind'], 'install')
+        self.assertTrue(self.d.shown('#fr-game'))
         self.assertFalse(os.path.exists(self.home.sub('cache', 'disc')))

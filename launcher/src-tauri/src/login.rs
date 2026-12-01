@@ -1,5 +1,6 @@
-//! Talking to the server's account pages. Project Meteor signs in through `login/` and creates
-//! accounts through `login_su/create_user.php`; both answer a success with the retail login page's
+//! Talking to the server's account pages. Meteor's web server signs in at
+//! `account/content/ffxivlogin` and creates accounts at `account/content/signup` (older servers:
+//! `login/` and `login_su/create_user.php`); both answer a success with the retail login page's
 //! `<x-sqexauth sid="…">` tag holding the 56-hex-digit session id the game is started with. Servers
 //! that redirect to `ffxiv://login_success?sessionId=…` instead are understood too.
 
@@ -24,6 +25,7 @@ fn find_error(location: &str, body: &str) -> Option<String> {
         return Some(percent_decode(raw));
     }
     for marker in [
+        "class=\"note\">",
         "class=errorText>",
         "class=\"errorText\">",
         "class=\"errorMessage\">",
@@ -146,5 +148,11 @@ mod tests {
             find_error("", "<p class=errorText>Bad login</p>").as_deref(),
             Some("Bad login")
         );
+        assert_eq!(
+            find_error("", "<div class=\"note\">Incorrect username or password.</div>").as_deref(),
+            Some("Incorrect username or password.")
+        );
+        // the page shows an empty note before any sign-in
+        assert_eq!(find_error("", "<div class=\"note\"></div>"), None);
     }
 }

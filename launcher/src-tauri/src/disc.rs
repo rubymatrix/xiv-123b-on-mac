@@ -4,9 +4,11 @@
 //!   1. checks the image against the known good hashes in KNOWN (size first, then MD5);
 //!   2. unpacks a `.7z` to a temporary folder and finds the disc image inside;
 //!   3. reads the image's ISO 9660 file system (Joliet names when there are any) into a folder,
-//!      from 2048-byte sectors (.iso) or raw 2352-byte ones (.bin);
+//!      from 2048-byte sectors (.iso) or raw 2352-byte ones (.bin), or its UDF one when there is
+//!      no ISO 9660;
 //!   4. runs the client's `tools/xiv_install.py --disc <folder>`, the same path as a mounted disc.
-//! The patches up to 1.23b and the client build follow as usual. Nothing is downloaded here.
+//! The patches up to 1.23b and the client build follow as usual. The mirror download
+//! (lib.rs, install_from_mirror) ends here too.
 
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom, Write};
@@ -350,12 +352,17 @@ pub fn extract(image: &Path, dest: &Path, report: &mut dyn FnMut(f32)) -> Result
             root = Some((le32(&vd[156 + 2..]), le32(&vd[156 + 10..]), joliet));
         }
     }
-    let (lba, len, joliet) =
-        root.ok_or("Your disc image has no file system this launcher can read.")?;
     let total = std::fs::metadata(image)
         .map(|m| m.len())
         .unwrap_or(1)
         .max(1);
+    let Some((lba, len, joliet)) = root else {
+        // DVD images are often UDF only
+        return match udf::root(&mut s)? {
+            Some(root) => udf::extract(&mut s, root, dest, total, report),
+            None => Err("Your disc image has no file system this launcher can read.".into()),
+        };
+    };
     let mut done = 0u64;
     let mut stack = vec![(lba, len, dest.to_path_buf(), 0)];
     let mut buf = vec![0u8; 1 << 20];
@@ -403,6 +410,243 @@ pub fn extract(image: &Path, dest: &Path, report: &mut dyn FnMut(f32)) -> Result
     Ok(())
 }
 
+/// UDF, the DVD file system (ECMA-167, as UDF 1.02 to 2.60 use it): enough to read every file on
+/// a game disc. One partition, no sparing or virtual partitions, files in short, long or embedded
+/// allocation descriptors.
+mod udf {
+    use super::{cancelled, le32, Sectors, CANCELLED};
+    use std::io::Write;
+    use std::path::Path;
+
+    const DAMAGED: &str = "Your disc image is damaged: its UDF file system doesn't read.";
+
+    fn le16(b: &[u8]) -> u16 {
+        u16::from_le_bytes([b[0], b[1]])
+    }
+
+    fn le64(b: &[u8]) -> u64 {
+        u64::from_le_bytes(b[..8].try_into().unwrap())
+    }
+
+    fn sector(s: &mut Sectors, lba: u64) -> Result<Vec<u8>, String> {
+        let mut b = vec![0u8; 2048];
+        s.read(lba, &mut b)?;
+        Ok(b)
+    }
+
+    /// Where the partition starts and the root directory's file entry (a block in it).
+    pub struct Root {
+        part: u64,
+        dir: u64,
+    }
+
+    pub fn root(s: &mut Sectors) -> Result<Option<Root>, String> {
+        let avdp = sector(s, 256)?;
+        if le16(&avdp) != 2 {
+            return Ok(None);
+        }
+        let (vds_len, vds_at) = (le32(&avdp[16..]), le32(&avdp[20..]));
+        let (mut part, mut fsd) = (None, None);
+        for i in 0..(vds_len / 2048).min(64) {
+            let d = sector(s, vds_at + i)?;
+            match le16(&d) {
+                5 => part = part.or(Some(le32(&d[188..]))),
+                6 => {
+                    if le32(&d[212..]) != 2048 {
+                        return Err(DAMAGED.into());
+                    }
+                    fsd = Some(le32(&d[252..]));
+                }
+                8 => break,
+                _ => {}
+            }
+        }
+        let (Some(part), Some(fsd)) = (part, fsd) else {
+            return Ok(None);
+        };
+        let set = sector(s, part + fsd)?;
+        if le16(&set) != 256 {
+            return Err(DAMAGED.into());
+        }
+        Ok(Some(Root {
+            part,
+            dir: le32(&set[404..]),
+        }))
+    }
+
+    /// One piece of a file: `len` bytes from `lba`, or zeros where nothing was recorded.
+    struct Extent {
+        lba: Option<u64>,
+        len: u64,
+    }
+
+    struct Entry {
+        dir: bool,
+        len: u64,
+        extents: Vec<Extent>,
+        embedded: Option<Vec<u8>>,
+    }
+
+    fn entry(s: &mut Sectors, part: u64, block: u64) -> Result<Entry, String> {
+        let fe = sector(s, part + block)?;
+        let (ea_at, ad_at) = match le16(&fe) {
+            261 => (168, 176),
+            266 => (208, 216), // extended file entry (UDF 2.x)
+            _ => return Err(DAMAGED.into()),
+        };
+        let dir = fe[27] == 4;
+        let len = le64(&fe[56..]);
+        let l_ea = le32(&fe[ea_at..]) as usize;
+        let l_ad = le32(&fe[ea_at + 4..]) as usize;
+        let ads = fe.get(ad_at + l_ea..ad_at + l_ea + l_ad).ok_or(DAMAGED)?;
+        let mut e = Entry {
+            dir,
+            len,
+            extents: Vec::new(),
+            embedded: None,
+        };
+        let step = match le16(&fe[34..]) & 7 {
+            0 => 8,
+            1 => 16,
+            3 => {
+                e.embedded = Some(ads.to_vec());
+                return Ok(e);
+            }
+            _ => return Err(DAMAGED.into()),
+        };
+        for ad in ads.chunks_exact(step) {
+            let raw = le32(ad);
+            let (kind, n) = (raw >> 30, raw & 0x3FFF_FFFF);
+            if n == 0 {
+                break;
+            }
+            if kind == 3 {
+                return Err(DAMAGED.into()); // continued elsewhere: not on game discs
+            }
+            e.extents.push(Extent {
+                lba: (kind == 0).then(|| part + le32(&ad[4..])),
+                len: n,
+            });
+        }
+        Ok(e)
+    }
+
+    fn read_all(s: &mut Sectors, e: &Entry) -> Result<Vec<u8>, String> {
+        if let Some(b) = &e.embedded {
+            return Ok(b[..(e.len as usize).min(b.len())].to_vec());
+        }
+        let mut out = Vec::new();
+        for x in &e.extents {
+            let mut b = vec![0u8; x.len.div_ceil(2048) as usize * 2048];
+            if let Some(lba) = x.lba {
+                s.read(lba, &mut b)?;
+            }
+            out.extend_from_slice(&b[..x.len as usize]);
+        }
+        out.truncate(e.len as usize);
+        Ok(out)
+    }
+
+    fn name(raw: &[u8]) -> Option<String> {
+        let (kind, rest) = raw.split_first()?;
+        let name = match kind {
+            8 => rest.iter().map(|&c| c as char).collect(),
+            16 => {
+                let units: Vec<u16> = rest
+                    .chunks_exact(2)
+                    .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                    .collect();
+                String::from_utf16_lossy(&units)
+            }
+            _ => return None,
+        };
+        (!name.is_empty() && !name.contains(['/', '\\']) && name != "." && name != "..")
+            .then_some(name)
+    }
+
+    /// The directory's children: name, block of their file entry.
+    fn children(data: &[u8]) -> Vec<(String, u64)> {
+        let mut out = Vec::new();
+        let mut at = 0;
+        while at + 38 <= data.len() {
+            let d = &data[at..];
+            if le16(d) != 257 {
+                break;
+            }
+            let flags = d[18];
+            let l_fi = d[19] as usize;
+            let l_iu = le16(&d[36..]) as usize;
+            let size = (38 + l_iu + l_fi + 3) & !3;
+            if flags & (4 | 8) == 0 {
+                if let Some(n) = d.get(38 + l_iu..38 + l_iu + l_fi).and_then(name) {
+                    out.push((n, le32(&d[24..])));
+                }
+            }
+            at += size;
+        }
+        out
+    }
+
+    pub fn extract(
+        s: &mut Sectors,
+        root: Root,
+        dest: &Path,
+        total: u64,
+        report: &mut dyn FnMut(f32),
+    ) -> Result<(), String> {
+        let mut done = 0u64;
+        let mut buf = vec![0u8; 1 << 20];
+        let mut stack = vec![(root.dir, dest.to_path_buf(), 0)];
+        while let Some((block, dir, depth)) = stack.pop() {
+            if depth > 16 {
+                return Err("Your disc image is damaged: its folders nest too deep.".into());
+            }
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            let listing = entry(s, root.part, block)?;
+            for (name, child) in children(&read_all(s, &listing)?) {
+                let path = dir.join(&name);
+                let e = entry(s, root.part, child)?;
+                if e.dir {
+                    stack.push((child, path, depth + 1));
+                    continue;
+                }
+                let mut out = std::fs::File::create(&path).map_err(|e| e.to_string())?;
+                if e.embedded.is_some() {
+                    out.write_all(&read_all(s, &e)?)
+                        .map_err(|e| e.to_string())?;
+                    continue;
+                }
+                let mut left = e.len;
+                for x in &e.extents {
+                    let mut x_left = x.len.min(left);
+                    let mut at = x.lba;
+                    while x_left > 0 {
+                        if cancelled() {
+                            return Err(CANCELLED.into());
+                        }
+                        let n = x_left.min(buf.len() as u64) as usize;
+                        let sectors = n.div_ceil(2048);
+                        let chunk = &mut buf[..sectors * 2048];
+                        match at {
+                            Some(lba) => s.read(lba, chunk)?,
+                            None => chunk.fill(0),
+                        }
+                        out.write_all(&chunk[..n]).map_err(|e| e.to_string())?;
+                        x_left -= n as u64;
+                        left -= n as u64;
+                        at = at.map(|l| l + sectors as u64);
+                        done += n as u64;
+                        if done % (64 << 20) < n as u64 {
+                            report((done as f32 / total as f32).min(1.0));
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
 /* --- the install -------------------------------------------------------------------------------- */
 
 pub struct InstallArgs<'a> {
@@ -415,15 +659,13 @@ pub struct InstallArgs<'a> {
     pub app_dir: &'a Path,
 }
 
-/// The FINAL FANTASY XIV folder xiv_install.py uses when given none.
-pub fn default_install_dir() -> Option<PathBuf> {
+/// Where a new install goes: `game/` in the launcher's data folder. A game folder chosen in
+/// Settings stays where it is.
+pub fn default_install_dir(data: &Path) -> PathBuf {
     if let Some(home) = crate::testenv::home() {
-        return Some(home.join("game"));
+        return home.join("game");
     }
-    Some(
-        PathBuf::from(std::env::var_os("HOME")?)
-            .join("Library/Application Support/FFXIV1_0/FINAL FANTASY XIV"),
-    )
+    data.join("game").join("FINAL FANTASY XIV")
 }
 
 fn is_disc(dir: &Path) -> bool {
@@ -548,6 +790,94 @@ fn find_bin(cue: &Path) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A small UDF-only image: ffxivsetup.exe (embedded in its file entry), data/data1.hdr
+    /// (5000 bytes over three sectors), and no ISO 9660 at all.
+    fn udf_image() -> Vec<u8> {
+        const PART: usize = 300;
+        let mut img = vec![0u8; (PART + 10) * 2048];
+        let at = |n: usize| n * 2048;
+        let put16 = |img: &mut Vec<u8>, o: usize, v: u16| img[o..o + 2].copy_from_slice(&v.to_le_bytes());
+        let put32 = |img: &mut Vec<u8>, o: usize, v: u32| img[o..o + 4].copy_from_slice(&v.to_le_bytes());
+        // anchor at 256 -> descriptors at 257: partition, logical volume, terminator
+        put16(&mut img, at(256), 2);
+        put32(&mut img, at(256) + 16, 3 * 2048);
+        put32(&mut img, at(256) + 20, 257);
+        put16(&mut img, at(257), 5);
+        put32(&mut img, at(257) + 188, PART as u32);
+        put16(&mut img, at(258), 6);
+        put32(&mut img, at(258) + 212, 2048);
+        put32(&mut img, at(258) + 252, 0);
+        put16(&mut img, at(259), 8);
+        // block 0: file set, root at block 1
+        let b = |n: usize| at(PART + n);
+        put16(&mut img, b(0), 256);
+        put32(&mut img, b(0) + 404, 1);
+        // a file entry: directory or file, short allocation (one extent) or embedded data
+        let entry = |img: &mut Vec<u8>, n: usize, dir: bool, len: u64, data: Option<&[u8]>, extent: u32| {
+            let o = b(n);
+            img[o..o + 2].copy_from_slice(&261u16.to_le_bytes());
+            img[o + 27] = if dir { 4 } else { 5 };
+            img[o + 56..o + 64].copy_from_slice(&len.to_le_bytes());
+            match data {
+                Some(d) => {
+                    img[o + 34..o + 36].copy_from_slice(&3u16.to_le_bytes());
+                    img[o + 172..o + 176].copy_from_slice(&(d.len() as u32).to_le_bytes());
+                    img[o + 176..o + 176 + d.len()].copy_from_slice(d);
+                }
+                None => {
+                    img[o + 172..o + 176].copy_from_slice(&8u32.to_le_bytes());
+                    img[o + 176..o + 180].copy_from_slice(&(len as u32).to_le_bytes());
+                    img[o + 180..o + 184].copy_from_slice(&extent.to_le_bytes());
+                }
+            }
+        };
+        // file identifiers: (name, block, is dir); the parent's comes first
+        let fids = |img: &mut Vec<u8>, n: usize, kids: &[(&str, u32, bool)]| -> u64 {
+            let mut o = b(n);
+            let start = o;
+            let mut one = |img: &mut Vec<u8>, name: &[u8], block: u32, flags: u8| {
+                img[o..o + 2].copy_from_slice(&257u16.to_le_bytes());
+                img[o + 18] = flags;
+                img[o + 19] = name.len() as u8;
+                img[o + 24..o + 28].copy_from_slice(&block.to_le_bytes());
+                img[o + 38..o + 38 + name.len()].copy_from_slice(name);
+                o += (38 + name.len() + 3) & !3;
+            };
+            one(img, b"", 0, 8);
+            for (name, block, dir) in kids {
+                let mut raw = vec![8u8];
+                raw.extend_from_slice(name.as_bytes());
+                one(img, &raw, *block, if *dir { 2 } else { 0 });
+            }
+            (o - start) as u64
+        };
+        let root_len = fids(&mut img, 2, &[("ffxivsetup.exe", 3, false), ("data", 4, true)]);
+        entry(&mut img, 1, true, root_len, None, 2);
+        entry(&mut img, 3, false, 2, Some(b"MZ"), 0);
+        let data_len = fids(&mut img, 5, &[("data1.hdr", 6, false)]);
+        entry(&mut img, 4, true, data_len, None, 5);
+        entry(&mut img, 6, false, 5000, None, 7);
+        for (i, byte) in img[b(7)..b(7) + 5000].iter_mut().enumerate() {
+            *byte = (i % 251) as u8;
+        }
+        img
+    }
+
+    #[test]
+    fn reads_a_udf_only_image() {
+        let dir = scratch("udf");
+        let image = dir.join("disc.iso");
+        std::fs::write(&image, udf_image()).unwrap();
+        let out = dir.join("out");
+        extract(&image, &out, &mut |_| {}).unwrap();
+        assert_eq!(std::fs::read(out.join("ffxivsetup.exe")).unwrap(), b"MZ");
+        let hdr = std::fs::read(out.join("data").join("data1.hdr")).unwrap();
+        assert_eq!(hdr.len(), 5000);
+        assert!(hdr.iter().enumerate().all(|(i, &b)| b == (i % 251) as u8));
+        assert!(is_disc(&out));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("xiv-disc-{}-{name}", std::process::id()));

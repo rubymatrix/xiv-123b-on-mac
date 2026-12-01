@@ -4,9 +4,10 @@ Banners, headlines, links (only web links leave, to the browser), and no news
 or none to be had.
 """
 
-from harness import LauncherTest
-from servers import PatchServer
 import json
+
+from harness import LauncherTest, account_entry, installed_game
+from servers import PatchServer, closed_url
 
 
 class NewsTest(LauncherTest):
@@ -22,6 +23,12 @@ class NewsTest(LauncherTest):
 
     def setUpHome(self):
         self.servers.append(self.patches)
+        # The news shows on the home view: an installed game and an account.
+        self.home.write_settings({
+            'game_dir': installed_game(self.home.sub('game')),
+            'accounts': [account_entry(closed_url())],
+            'selected': 'a1'
+        })
 
 
 class Shown(NewsTest):

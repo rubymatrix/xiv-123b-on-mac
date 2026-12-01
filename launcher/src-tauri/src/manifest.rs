@@ -50,9 +50,9 @@ pub struct Patch {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Server {
     pub name: String,
-    /// Where accounts sign in (Project Meteor: `http://host:8000/login/`).
+    /// Where accounts sign in (Meteor's web server: `http://host:54993/account/content/ffxivlogin`).
     pub login_url: String,
-    /// Where accounts are created (Project Meteor: `http://host:8000/login_su/create_user.php`).
+    /// Where accounts are created (Meteor's web server: `http://host:54993/account/content/signup`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signup_url: Option<String>,
     /// Where the game finds the lobby server; the client has room for 19 characters.
@@ -64,7 +64,9 @@ impl Server {
     /// doesn't say.
     pub fn fill_signup(&mut self) {
         if self.signup_url.is_none() {
-            if let Some(base) = self.login_url.strip_suffix("login/") {
+            if let Some(base) = self.login_url.strip_suffix("account/content/ffxivlogin") {
+                self.signup_url = Some(format!("{base}account/content/signup"));
+            } else if let Some(base) = self.login_url.strip_suffix("login/") {
                 self.signup_url = Some(format!("{base}login_su/create_user.php"));
             }
         }

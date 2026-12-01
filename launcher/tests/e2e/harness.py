@@ -197,7 +197,8 @@ class Driver:
         try:
             return self.js(
                 'return ["status-line", "time-line", "bytes-line", '
-                '"play-error", "signin-error"]'
+                '"play-error", "signin-error", "acct-error", "setup-error", '
+                '"fr-p-title"]'
                 '.map((id) => id + ": " + ($(id)?.innerText || "").trim())'
                 '.join(" | ") + " | action: " + action;')
         # A failure message must come out whatever the window does.
@@ -285,6 +286,22 @@ def server_entry(login, name='Test server', lobby='127.0.0.1'):
         'login_url': url + '/login/',
         'signup_url': url + '/login_su/create_user.php',
         'lobby_host': lobby
+    }
+
+
+def account_entry(login,
+                  user='tester',
+                  label=None,
+                  server='Test server',
+                  account_id='a1',
+                  save_password=False):
+    """An account as settings.json keeps it."""
+    return {
+        'id': account_id,
+        'label': label or user,
+        'user': user,
+        'server': server_entry(login, name=server),
+        'save_password': save_password
     }
 
 
@@ -472,12 +489,15 @@ class LauncherTest(unittest.TestCase):
                 user='tester',
                 password='secret',
                 remember=False,
-                wait=True):
-        self.d.wait_shown('#signin-form')
-        self.d.fill('#user', user)
-        self.d.fill('#password', password)
-        self.d.fill('#remember', remember)
-        self.d.click('#signin')
+                wait=True,
+                server='Test server'):
+        """Adds an account through the account form, which signs it in."""
+        self.d.wait_shown('#account-form', timeout=90)
+        self.d.click(f'#acct-servers input[value="{server}"]')
+        self.d.fill('#acct-user', user)
+        self.d.fill('#acct-password', password)
+        self.d.fill('#acct-keep', remember)
+        self.d.click('#acct-save')
         if wait:
             self.d.wait_shown('#ready', timeout=30)
 

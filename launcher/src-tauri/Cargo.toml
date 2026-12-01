@@ -36,6 +36,8 @@ blowfish = "0.9"
 base64 = "0.22"
 sevenz-rust2 = { version = "0.27", default-features = false, features = ["util"] }
 md-5 = "0.10"
+# Each feature only builds on its own platform. The Secret Service one is pure Rust (zbus).
+keyring = { version = "3", features = ["apple-native", "windows-native", "async-secret-service", "tokio", "crypto-rust"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [

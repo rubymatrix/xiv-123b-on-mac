@@ -1,17 +1,27 @@
 //! The recompiled client (xivboot), built on the player's machine from their own install.
 //!
 //! The client's sources are XIV on Anything (ff-on-anything/xiv-on-anything). Its `runtime.json` holds
-//! the client's own version, raised whenever main changes what a built client does. Each build
-//! leaves a stamp beside xivboot (`build/runtime.json`). Before Play the launcher reads main's
-//! `runtime.json` and rebuilds when the stamp differs or is missing. `min_launcher` names the oldest
-//! launcher that can build that version: an older one says to update itself first.
+//! the client's own version, raised whenever main changes what a built client does. Before Play
+//! the launcher reads main's `runtime.json` and rebuilds when the built version differs or there is
+//! none. `min_launcher` names the oldest launcher that can build that version: an older one says to
+//! update itself first.
+//!
+//! The launcher's client folder (`client/` in its data folder):
+//!   source/              the sources, reset to main on each update; the build runs here, and
+//!                        keeps the translated C (generated/) for the next one
+//!   builds/<version>/    one finished client: xivboot and the runtime.json it was built from
+//!   current.json         which build Play runs
+//!   app/                 the app xiv_install.py makes
+//! A build is copied into builds/ only once it finished, so a failed or stopped build leaves the
+//! last good client in place. Older builds are removed then. Sources the client's own install.sh
+//! set up (`FFXIV1_0/source`) are used where they are, until the launcher has its own.
 //!
 //! A build, on macOS:
 //!   1. the sources: cloned into the source folder, or moved to main's newest commit;
 //!   2. `tools/xiv_install.py --no-unpack`: the Python packages (.venv) and the install's launcher
 //!      programs (ffxivboot, ffxivupdater, ffxivlogin);
 //!   3. `tools/build_posix.py xivboot`: ffxivgame.exe translated, compiled and linked;
-//!   4. the stamp.
+//!   4. the finished client copied into builds/ and made current.
 //!
 //! Linux (and the Steam Deck) and Windows build the same way once the client builds there: until
 //! then `build` says so. In a development (debug) build, an `xiv-recomp` checkout beside the
@@ -37,21 +47,34 @@ const MAIN_SHA_URL: &str =
 const MANIFEST_AT: &str =
     "https://raw.githubusercontent.com/ff-on-anything/xiv-on-anything/{}/runtime.json";
 
-/// Where the sources are, and whether the launcher owns them (fetches into them).
+/// Where the sources are, whether the launcher owns them (fetches into them), and the client
+/// folder its builds go to (none for a developer's checkout, which uses its own build/).
 pub struct Source {
     pub dir: PathBuf,
     pub owned: bool,
+    pub client: Option<PathBuf>,
+}
+
+static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// The launcher's client folder, set once at start (`client/` in its data folder).
+pub fn set_root(dir: PathBuf) {
+    let _ = ROOT.set(dir);
+}
+
+fn client_root() -> Option<PathBuf> {
+    if let Some(home) = crate::testenv::home() {
+        return Some(home.join("client"));
+    }
+    ROOT.get().cloned()
 }
 
 fn home() -> Option<PathBuf> {
     std::env::var_os("HOME").map(PathBuf::from)
 }
 
-/// The launcher's own source folder, per platform. macOS matches the client's install.sh.
-fn owned_dir() -> Option<PathBuf> {
-    if let Some(home) = crate::testenv::home() {
-        return Some(home.join("source"));
-    }
+/// The sources the client's install.sh sets up, per platform.
+fn shared_dir() -> Option<PathBuf> {
     if cfg!(target_os = "macos") {
         Some(home()?.join("Library/Application Support/FFXIV1_0/source"))
     } else if cfg!(windows) {
@@ -75,35 +98,105 @@ pub fn source() -> Source {
         return Source {
             dir: PathBuf::from(dir),
             owned: false,
+            client: None,
         };
     }
-    if let Some(home) = crate::testenv::home() {
-        return Source {
-            dir: home.join("source"),
-            owned: true,
-        };
-    }
-    if cfg!(debug_assertions) {
+    if cfg!(debug_assertions) && crate::testenv::home().is_none() {
         let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         if dev.join("runtime.json").is_file() {
             return Source {
                 dir: dev,
                 owned: false,
+                client: None,
             };
         }
     }
+    let Some(root) = client_root() else {
+        return Source {
+            dir: shared_dir().unwrap_or_else(|| PathBuf::from("xiv-on-anything")),
+            owned: true,
+            client: None,
+        };
+    };
+    let own = root.join("source");
+    let shared = shared_dir().filter(|d| crate::testenv::home().is_none() && d.join(".git").is_dir());
+    let dir = match shared {
+        Some(shared) if !own.exists() => shared,
+        _ => own,
+    };
     Source {
-        dir: owned_dir().unwrap_or_else(|| PathBuf::from("xiv-on-anything")),
+        dir,
         owned: true,
+        client: Some(root),
     }
 }
 
-pub fn xivboot(src: &Source) -> PathBuf {
-    src.dir.join("build").join(if cfg!(windows) {
+/// The version and folder of the build Play runs, from current.json.
+fn current(root: &Path) -> Option<(String, PathBuf)> {
+    let text = std::fs::read_to_string(root.join("current.json")).ok()?;
+    let v: serde_json::Value = serde_json::from_str(&text).ok()?;
+    let version = v.get("version")?.as_str()?.to_string();
+    let dir = root.join("builds").join(folder_name(&version));
+    dir.join(boot_name()).is_file().then_some((version, dir))
+}
+
+/// A version as a folder name.
+fn folder_name(version: &str) -> String {
+    version
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+fn boot_name() -> &'static str {
+    if cfg!(windows) {
         "xivboot.exe"
     } else {
         "xivboot"
-    })
+    }
+}
+
+/// Copies the client just built in the sources into builds/<version>, makes it current, and
+/// removes the builds before it. Written beside the final name first, so a stopped copy is never
+/// taken for a build.
+fn publish(src: &Source, root: &Path, version: &str) -> Result<(), String> {
+    let io = |e: std::io::Error| format!("could not keep the built client: {e}");
+    let builds = root.join("builds");
+    let name = folder_name(version);
+    let part = builds.join(format!("{name}.partial"));
+    let _ = std::fs::remove_dir_all(&part);
+    std::fs::create_dir_all(&part).map_err(io)?;
+    let built = src.dir.join("build");
+    std::fs::copy(built.join(boot_name()), part.join(boot_name())).map_err(io)?;
+    std::fs::copy(src.dir.join("runtime.json"), part.join("runtime.json")).map_err(io)?;
+    let _ = std::fs::copy(built.join("xivboot.sha256"), part.join("xivboot.sha256"));
+    let dest = builds.join(&name);
+    let _ = std::fs::remove_dir_all(&dest);
+    std::fs::rename(&part, &dest).map_err(io)?;
+    let tmp = root.join("current.json.tmp");
+    std::fs::write(&tmp, serde_json::json!({ "version": version }).to_string()).map_err(io)?;
+    std::fs::rename(&tmp, root.join("current.json")).map_err(io)?;
+    for e in std::fs::read_dir(&builds).map_err(io)?.flatten() {
+        if e.file_name() != name.as_str() {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
+    Ok(())
+}
+
+/// The client Play runs: the current build, else one built in the sources (install.sh's, or a
+/// developer's).
+pub fn xivboot(src: &Source) -> PathBuf {
+    if let Some((_, dir)) = src.client.as_deref().and_then(current) {
+        return dir.join(boot_name());
+    }
+    src.dir.join("build").join(boot_name())
 }
 
 fn stamp_path(src: &Source) -> PathBuf {
@@ -198,7 +291,10 @@ pub fn status(src: &Source, main: Option<Manifest>) -> Status {
     } else {
         local()
     };
-    let built = read_manifest(&stamp_path(src)).map(|m| m.version);
+    let built = match src.client.as_deref().and_then(current) {
+        Some((version, _)) => Some(version),
+        None => read_manifest(&stamp_path(src)).map(|m| m.version),
+    };
     let boot = xivboot(src);
     let has_xivboot = boot.is_file();
     let launcher_too_old = wanted
@@ -246,6 +342,7 @@ pub(crate) fn run_cancellable(
     on_line: &mut dyn FnMut(&str),
 ) -> Result<(), String> {
     let what = format!("{:?}", cmd.get_program());
+    crate::logging::tool_line(&format!("$ {cmd:?}"));
     // its own process group, so Cancel stops what it started too (compilers hold its output open)
     #[cfg(unix)]
     if cancel.is_some() {
@@ -282,6 +379,7 @@ pub(crate) fn run_cancellable(
     let err_lines = std::thread::spawn(move || {
         let mut tail: Vec<String> = Vec::new();
         for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            crate::logging::tool_line(&line);
             tail.push(line);
             if tail.len() > 20 {
                 tail.remove(0);
@@ -291,6 +389,7 @@ pub(crate) fn run_cancellable(
     });
     let mut out_tail: Vec<String> = Vec::new();
     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+        crate::logging::tool_line(&line);
         on_line(&line);
         out_tail.push(line);
         if out_tail.len() > 20 {
@@ -308,6 +407,7 @@ pub(crate) fn run_cancellable(
     };
     finished.store(true, Ordering::SeqCst);
     let status = status?;
+    crate::logging::tool_line(&format!("# {what} exited: {status}"));
     let err_tail = err_lines.join().unwrap_or_default();
     if cancel.is_some_and(|c| c.load(Ordering::SeqCst)) {
         return Err("Cancelled.".into());
@@ -452,7 +552,7 @@ pub fn build(src: &Source, a: &BuildArgs, report: &mut dyn FnMut(Progress)) -> R
             }
         }
     })?;
-    if !xivboot(src).is_file() {
+    if !src.dir.join("build").join(boot_name()).is_file() {
         return Err("the build finished without making xivboot".into());
     }
 
@@ -466,12 +566,53 @@ pub fn build(src: &Source, a: &BuildArgs, report: &mut dyn FnMut(Progress)) -> R
     if read_manifest(&stamp_path(src)).map(|m| m.version) != Some(wanted.version.clone()) {
         std::fs::copy(src.dir.join("runtime.json"), stamp_path(src)).map_err(|e| e.to_string())?;
     }
+    if let Some(root) = &src.client {
+        publish(src, root, &wanted.version)?;
+    }
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_finished_build_becomes_current_and_replaces_the_last() {
+        let dir = std::env::temp_dir().join(format!("xiv-client-builds-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let root = dir.join("client");
+        let src = Source {
+            dir: root.join("source"),
+            owned: true,
+            client: Some(root.clone()),
+        };
+        std::fs::create_dir_all(src.dir.join("build")).unwrap();
+        // nothing published yet: the sources' own build/
+        assert_eq!(xivboot(&src), src.dir.join("build").join(boot_name()));
+        for (version, body) in [("0.1.0", "one"), ("0.2.0+abc", "two")] {
+            std::fs::write(src.dir.join("build").join(boot_name()), body).unwrap();
+            std::fs::write(
+                src.dir.join("runtime.json"),
+                format!(r#"{{"version":"{version}"}}"#),
+            )
+            .unwrap();
+            publish(&src, &root, version).unwrap();
+            let (v, at) = current(&root).unwrap();
+            assert_eq!(v, version);
+            assert_eq!(xivboot(&src), at.join(boot_name()));
+            assert_eq!(std::fs::read_to_string(xivboot(&src)).unwrap(), body);
+        }
+        let left: Vec<String> = std::fs::read_dir(root.join("builds"))
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(left, vec!["0.2.0_abc".to_string()]);
+        // a failed build in the sources leaves the current one alone
+        std::fs::remove_file(src.dir.join("build").join(boot_name())).unwrap();
+        assert!(xivboot(&src).is_file());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn manifest_reads_version_and_min_launcher() {
@@ -503,6 +644,7 @@ mod tests {
         let src = Source {
             dir: dir.clone(),
             owned: true,
+            client: None,
         };
         let main = |v: &str, min: &str| {
             Some(Manifest {

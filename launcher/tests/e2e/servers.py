@@ -173,6 +173,19 @@ class PatchServer(_Server):
                 pass
 
             # The name BaseHTTPRequestHandler calls.
+            def do_HEAD(self):  # pylint: disable=invalid-name
+                rel = urllib.parse.unquote(self.path.split('?')[0]).lstrip('/')
+                path = os.path.realpath(os.path.join(server.root, rel))
+                if not path.startswith(os.path.realpath(
+                        server.root)) or not os.path.isfile(path):
+                    self.send_error(404)
+                    return
+                self.send_response(200)
+                self.send_header('Content-Length', str(os.path.getsize(path)))
+                self.send_header('Accept-Ranges', 'bytes')
+                self.end_headers()
+
+            # The name BaseHTTPRequestHandler calls.
             def do_GET(self):  # pylint: disable=invalid-name
                 rel = urllib.parse.unquote(self.path.split('?')[0]).lstrip('/')
                 rng = self.headers.get('Range')

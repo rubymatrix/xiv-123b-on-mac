@@ -2,38 +2,30 @@ const { invoke } = window.__TAURI__.core;
 const { listen } = window.__TAURI__.event;
 // Looked up at each call, so the end-to-end tests' stand-ins for native dialogs take their place.
 const pickPath = (options) => window.__TAURI__.dialog.open(options);
+const ask = (text) => window.__TAURI__.dialog.ask(text);
 const openUrl = (url) => window.__TAURI__.opener.openUrl(url);
 
 const $ = (id) => document.getElementById(id);
 let status = null;
-let firstRender = true;
 let updating = false;
+let installing = false;
+// Accounts whose saved password was tried this run, so a failure isn't retried in a loop.
+const autoTried = new Set();
+
+const KEEP = {
+  macos: 'Keep password in Keychain',
+  windows: 'Keep password in Credential Manager',
+  linux: 'Keep password in the system keyring',
+};
 
 function gb(bytes) {
   if (bytes >= 1e9) return (bytes / 1e9).toFixed(2) + ' GB';
   return (bytes / 1e6).toFixed(1) + ' MB';
 }
 
-function selectedServer() {
-  return status?.servers.find((x) => x.name === $('server').value);
-}
-
-function showView(id) {
-  for (const v of ['signin-form', 'signup-form', 'ready']) $(v).hidden = v !== id;
-}
-
-// --- signed out: sign in or create an account ------------------------------
-
-function showSignIn() {
-  showView('signin-form');
-  $('server').disabled = false;
-  $('to-signup').parentElement.hidden = !selectedServer()?.signup_url;
-  if (!$('user').value && status?.settings.last_user) {
-    $('user').value = status.settings.last_user;
-    $('remember').checked = true;
-  }
-  ($('user').value ? $('password') : $('user')).focus();
-}
+const hasGame = (s) => !!(s.settings.game_dir && s.install?.is_install);
+const selectedAccount = (s) =>
+  s.settings.accounts.find((a) => a.id === s.settings.selected) || s.settings.accounts[0];
 
 async function busy(button, label, work) {
   const text = button.textContent;
@@ -47,113 +39,382 @@ async function busy(button, label, work) {
   }
 }
 
-$('signin-form').addEventListener('submit', (ev) => {
-  ev.preventDefault();
-  $('signin-error').textContent = '';
-  busy($('signin'), 'SIGNING IN…', async () => {
-    try {
-      render(await invoke('sign_in', {
-        server: $('server').value,
-        user: $('user').value,
-        password: $('password').value,
-        remember: $('remember').checked,
-      }));
-      $('password').value = '';
-      autoUpdate();
-    } catch (e) {
-      $('signin-error').textContent = String(e);
-    }
-  });
-});
-
-$('signup-form').addEventListener('submit', (ev) => {
-  ev.preventDefault();
-  $('signup-error').textContent = '';
-  if ($('su-password').value !== $('su-repeat').value) {
-    $('signup-error').textContent = 'The passwords don’t match.';
-    return;
-  }
-  busy($('signup'), 'CREATING…', async () => {
-    try {
-      render(await invoke('sign_up', {
-        server: $('server').value,
-        user: $('su-user').value,
-        password: $('su-password').value,
-        email: $('su-email').value,
-      }));
-      for (const id of ['su-password', 'su-repeat']) $(id).value = '';
-      autoUpdate();
-    } catch (e) {
-      $('signup-error').textContent = String(e);
-    }
-  });
-});
-
-$('to-signup').addEventListener('click', (ev) => {
-  ev.preventDefault();
-  $('signup-error').textContent = '';
-  $('su-user').value = $('user').value;
-  showView('signup-form');
-  $('su-user').focus();
-});
-
-$('to-signin').addEventListener('click', (ev) => {
-  ev.preventDefault();
-  showSignIn();
-});
-
-$('server').addEventListener('change', () => {
-  if (!status?.signed_in) render(status);
-});
-
-// --- signed in: the patcher, then play ------------------------------------
-
-// What the big button does: 'update', 'cancel', 'play', or nothing (disabled).
-let action = null;
-
-function setAction(kind, label, enabled = true) {
-  action = kind;
-  $('action').textContent = label;
-  $('action').disabled = !enabled;
-}
-
-function lines({ title = '', time = '', speed = '', bytes = '', bar = null, cls = '' }) {
-  const set = (id, text) => { $(id).textContent = text; $(id).title = text; };
-  set('status-line', title);
-  $('status-line').className = 'st-title ' + cls;
-  set('time-line', time);
-  set('speed-line', speed);
-  set('bytes-line', bytes);
-  if (bar !== null) $('bar').style.width = Math.min(100, bar * 100) + '%';
-}
-
 function render(s) {
   status = s;
-  const sel = $('server');
-  const want = s.signed_in || sel.value || s.settings.last_server;
-  sel.replaceChildren(...s.servers.map((srv) => new Option(srv.name, srv.name)));
-  if (want && s.servers.some((x) => x.name === want)) sel.value = want;
+  for (const el of document.querySelectorAll('.keep-label')) el.textContent = KEEP[s.platform] || KEEP.linux;
   $('xivboot-row').hidden = s.platform !== 'macos';
+  const firstRun = installing || !hasGame(s) || !s.settings.accounts.length;
+  $('first-run').hidden = !firstRun;
+  $('home').hidden = firstRun;
+  if (firstRun) renderFirstRun(s);
+  else renderHome(s);
+}
 
-  const inst = s.install;
-  const noGame = !s.settings.game_dir || !inst?.is_install;
-  $('setup-links').hidden = !noGame;
-  $('account-row').hidden = !s.signed_in;
-  if (!s.signed_in && noGame && !installing) return showSetup(s.settings.game_dir);
-  if (!s.signed_in) {
-    // the first status fills in a remembered account
-    if (firstRender || $('ready').hidden === false || ($('signin-form').hidden && $('signup-form').hidden)) showSignIn();
-    firstRender = false;
+async function refresh(fromServer) {
+  try {
+    render(await invoke('get_status', { refresh: fromServer }));
+  } catch (e) {
+    lines({ title: String(e) });
+  }
+}
+
+function autoUpdate() {
+  if (status?.signed_in && status.update?.count > 0 && !status.updating && !updating) startUpdate();
+}
+
+// --- first run: the game files, then the first account -----------------------
+
+function stepState(id, state) {
+  $(id).className = state;
+}
+
+function renderFirstRun(s) {
+  const game = hasGame(s);
+  const account = s.settings.accounts.length > 0;
+  const showGame = !game && !installing;
+  const showAccount = !account && (game || installing);
+  stepState('fr-step-game', game ? 'done' : 'on');
+  stepState('fr-step-account', account ? 'done' : showAccount ? 'on' : '');
+  stepState('fr-step-play', '');
+  $('fr-install').hidden = !installing;
+  $('first-run').classList.toggle('step-account', showAccount);
+  $('fr-game').hidden = !showGame;
+  if (showAccount && $('fr-account').hidden) openAccountForm($('fr-account'));
+  $('fr-account').hidden = !showAccount;
+}
+
+const IMAGE_TYPES = ['7z', 'iso', 'bin', 'cue'];
+
+async function pickDiscImage() {
+  const image = await pickPath({
+    multiple: false,
+    directory: false,
+    title: 'Choose your disc image',
+    filters: [{ name: 'Disc image', extensions: IMAGE_TYPES }],
+  });
+  if (image) installFromDisc(image);
+}
+
+function installLines(title, detail = '', fraction = 0) {
+  $('fr-p-title').textContent = title;
+  $('fr-p-detail').textContent = detail;
+  $('fr-bar').style.width = Math.min(100, fraction * 100) + '%';
+}
+
+async function installFromDisc(image) {
+  if (installing || updating) return;
+  installing = true;
+  $('setup-error').textContent = '';
+  installLines('Checking your disc image…');
+  render(status);
+  let result;
+  try {
+    result = await invoke('install_from_disc', { image });
+  } catch (e) {
+    installing = false;
+    await refresh(false);
+    $('setup-error').textContent = String(e);
+    return;
+  }
+  installing = false;
+  render(result);
+  autoUpdate();
+}
+
+listen('install-progress', (e) => {
+  const p = e.payload;
+  const pct = p.fraction != null ? ` · ${Math.floor(p.fraction * 100)}%` : '';
+  installLines(p.label, `Step ${p.step} of ${p.steps}${pct}`, p.fraction ?? 0);
+});
+
+$('choose-image').addEventListener('click', pickDiscImage);
+
+async function installFromMirror() {
+  if (installing || updating) return;
+  installing = true;
+  $('setup-error').textContent = '';
+  installLines('Downloading the installer\u2026');
+  samples = [];
+  render(status);
+  let result;
+  try {
+    result = await invoke('install_from_mirror');
+  } catch (e) {
+    installing = false;
+    await refresh(false);
+    $('setup-error').textContent = String(e);
+    return;
+  }
+  installing = false;
+  render(result);
+  autoUpdate();
+}
+$('download-installer').addEventListener('click', installFromMirror);
+
+listen('mirror-progress', (e) => {
+  const { done, total } = e.payload;
+  const rate = measure(performance.now(), done);
+  const speed = rate > 1e4 ? ` \u00b7 ${(rate / 1e6).toFixed(1)} MB/s` : '';
+  installLines('Downloading the installer', `${gb(done)} of ${gb(total)}${speed}`, total ? done / total : 0);
+});
+$('fr-cancel').addEventListener('click', (ev) => {
+  ev.preventDefault();
+  installLines('Cancelling…');
+  invoke('cancel_install');
+});
+
+$('use-folder').addEventListener('click', async () => {
+  const dir = await pickPath({ multiple: false, directory: true, title: 'Choose your FINAL FANTASY XIV folder' });
+  if (!dir) return;
+  $('setup-error').textContent = '';
+  try {
+    const s = await invoke('save_settings', { settings: { ...status.settings, game_dir: dir } });
+    render(s);
+    if (!hasGame(s)) $('setup-error').textContent = 'That folder isn’t a FINAL FANTASY XIV install.';
+    else autoUpdate();
+  } catch (e) {
+    $('setup-error').textContent = String(e);
+  }
+});
+
+// Dropping the disc image on the window starts the install, while the game step shows.
+window.__TAURI__.webview.getCurrentWebview().onDragDropEvent((e) => {
+  const open = !$('first-run').hidden && !$('fr-game').hidden;
+  $('drop').classList.toggle('over', open && (e.payload.type === 'enter' || e.payload.type === 'over'));
+  if (e.payload.type !== 'drop' || !open) return;
+  const image = e.payload.paths.find((p) => IMAGE_TYPES.includes(p.split('.').pop().toLowerCase()));
+  if (image) installFromDisc(image);
+  else $('setup-error').textContent = 'Drop your disc image: a .7z, .iso, or .bin/.cue file.';
+});
+
+// --- the account form: the first run's account step, and the Add account dialog --
+
+const OTHER = '__other';
+let signUp = false;
+
+function serverChoice(value, title, sub, checked) {
+  const label = document.createElement('label');
+  label.className = 'srv';
+  const input = document.createElement('input');
+  input.type = 'radio';
+  input.name = 'acct-server';
+  input.value = value;
+  input.checked = checked;
+  input.addEventListener('change', serverChanged);
+  const text = document.createElement('span');
+  const b = document.createElement('b');
+  b.textContent = title;
+  const small = document.createElement('small');
+  small.className = 'muted';
+  small.textContent = sub;
+  text.append(b, small);
+  label.append(input, text);
+  return label;
+}
+
+// Meteor's web server answers sign-in on this port and page unless the address says otherwise.
+function otherServer() {
+  const addr = $('acct-address').value.trim().replace(/\/+$/, '');
+  let host = addr;
+  let login = '';
+  if (/^https?:\/\//i.test(addr)) {
+    try {
+      host = new URL(addr).hostname;
+      login = addr;
+    } catch (_) {
+      host = '';
+    }
+  } else if (addr) {
+    host = addr.split(':')[0];
+    login = `http://${addr}${addr.includes(':') ? '' : ':54993'}/account/content/ffxivlogin`;
+  }
+  const typed = (id) => $(id).value.trim();
+  return {
+    name: host,
+    login_url: typed('acct-login-url') || login,
+    lobby_host: typed('acct-lobby') || host,
+    signup_url: typed('acct-signup-url') || null,
+  };
+}
+
+function chosenServer() {
+  const value = document.querySelector('input[name="acct-server"]:checked')?.value;
+  if (!value) return null;
+  if (value === OTHER) return otherServer();
+  return status.servers.find((x) => x.name === value) || null;
+}
+
+function setSignUp(on) {
+  signUp = on;
+  $('acct-signup-fields').hidden = !on;
+  $('acct-to-signup').textContent = on ? 'I already have an account' : 'No account yet? Create one';
+  $('acct-save').textContent = on ? 'CREATE ACCOUNT' : 'SAVE ACCOUNT';
+  serverChanged();
+}
+
+function serverChanged() {
+  const other = document.querySelector('input[name="acct-server"]:checked')?.value === OTHER;
+  $('acct-other').hidden = !other;
+  const srv = chosenServer();
+  const name = srv?.name || 'the server';
+  $('acct-heading').textContent = signUp ? `Create an account on ${name}` : `Sign in to ${name}`;
+  const canSignUp = !!srv?.signup_url;
+  $('acct-to-signup').parentElement.hidden = !canSignUp && !signUp;
+  if (signUp && !canSignUp) setSignUp(false);
+}
+
+for (const id of ['acct-address', 'acct-signup-url']) $(id).addEventListener('input', serverChanged);
+
+function openAccountForm(host) {
+  host.append($('account-form'));
+  for (const id of ['acct-user', 'acct-password', 'acct-repeat', 'acct-email', 'acct-address',
+    'acct-login-url', 'acct-lobby', 'acct-signup-url']) $(id).value = '';
+  $('acct-keep').checked = true;
+  $('acct-error').textContent = '';
+  $('acct-manual').open = false;
+  const servers = status?.servers || [];
+  $('acct-servers').replaceChildren(
+    ...servers.map((srv, n) => serverChoice(srv.name, srv.name, srv.lobby_host, n === 0)),
+    serverChoice(OTHER, 'Another server', 'Type the address its website gives you', !servers.length),
+  );
+  setSignUp(false);
+}
+
+$('acct-to-signup').addEventListener('click', (ev) => {
+  ev.preventDefault();
+  setSignUp(!signUp);
+});
+
+$('account-form').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  const fail = (msg) => { $('acct-error').textContent = msg; };
+  fail('');
+  const server = chosenServer();
+  if (!server || !server.lobby_host || !server.login_url) return fail('Choose a server, or type its address.');
+  if (signUp && $('acct-password').value !== $('acct-repeat').value) return fail('The passwords don’t match.');
+  busy($('acct-save'), signUp ? 'CREATING…' : 'SIGNING IN…', async () => {
+    try {
+      const s = await invoke('add_account', {
+        account: {
+          label: '',
+          server,
+          user: $('acct-user').value,
+          password: $('acct-password').value,
+          save_password: $('acct-keep').checked,
+          email: signUp ? $('acct-email').value : null,
+        },
+      });
+      for (const id of ['acct-password', 'acct-repeat']) $(id).value = '';
+      if ($('account-dlg').open) $('account-dlg').close();
+      render(s);
+      autoUpdate();
+    } catch (e) {
+      fail(String(e));
+    }
+  });
+});
+
+$('acct-cancel').addEventListener('click', () => $('account-dlg').close());
+$('account-dlg-close').addEventListener('click', () => $('account-dlg').close());
+
+function addAccount() {
+  closeMenu();
+  openAccountForm($('account-dlg-body'));
+  $('account-dlg').showModal();
+  $('acct-user').focus();
+}
+
+// --- home: the account switcher, sign-in, then the patcher and Play ----------
+
+function closeMenu() {
+  $('account-menu').hidden = true;
+  $('account-pill').setAttribute('aria-expanded', 'false');
+}
+
+$('account-pill').addEventListener('click', (ev) => {
+  ev.stopPropagation();
+  const open = $('account-menu').hidden;
+  $('account-menu').hidden = !open;
+  $('account-pill').setAttribute('aria-expanded', String(open));
+});
+document.addEventListener('click', (ev) => {
+  if (!$('account-menu').hidden && !$('account-menu').contains(ev.target)) closeMenu();
+});
+
+function menuRows(s, current) {
+  const groups = new Map();
+  for (const a of s.settings.accounts) {
+    if (!groups.has(a.server.name)) groups.set(a.server.name, []);
+    groups.get(a.server.name).push(a);
+  }
+  const out = [];
+  for (const [server, accounts] of groups) {
+    const head = document.createElement('div');
+    head.className = 'menu-group';
+    head.textContent = server;
+    out.push(head);
+    for (const a of accounts) {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'menu-row' + (a.id === current.id ? ' on' : '');
+      row.dataset.id = a.id;
+      const name = document.createElement('span');
+      name.className = 'nm';
+      name.textContent = a.label;
+      const sub = document.createElement('span');
+      sub.className = 'sub';
+      sub.textContent = a.user;
+      row.append(name, sub);
+      row.addEventListener('click', () => selectAccount(a.id));
+      out.push(row);
+    }
+  }
+  return out;
+}
+
+async function selectAccount(id) {
+  closeMenu();
+  if (id === status.settings.selected) return;
+  try {
+    render(await invoke('select_account', { id }));
+  } catch (e) {
+    $('play-error').textContent = String(e);
+  }
+}
+
+function showView(id) {
+  for (const v of ['signin-form', 'ready']) $(v).hidden = v !== id;
+}
+
+function renderHome(s) {
+  const acct = selectedAccount(s);
+  const signedIn = s.signed_in === acct.id;
+  $('pill-name').textContent = acct.label;
+  $('pill-server').textContent = acct.server.name;
+  $('pill-dot').className = 'dot' + (signedIn ? ' ok' : '');
+  $('menu-list').replaceChildren(...menuRows(s, acct));
+  $('acct-name').textContent = acct.label;
+  $('acct-sub').textContent = `${acct.user} on ${acct.server.name}` + (acct.save_password ? ' · password saved' : '');
+  $('sign-out').hidden = $('sign-out-sep').hidden = !signedIn;
+
+  if (!signedIn) {
+    if (acct.save_password && !autoTried.has(acct.id)) {
+      autoTried.add(acct.id);
+      return signInSaved();
+    }
+    if ($('signin-form').hidden) {
+      $('signin-error').textContent = '';
+      $('remember').checked = false;
+    }
+    showView('signin-form');
+    $('password').focus();
     return;
   }
   showView('ready');
-  $('server').disabled = true;
-  $('account-line').textContent = s.settings.last_user ? `${s.settings.last_user} on ${s.signed_in}` : s.signed_in;
+  if (s.updating || updating) return; // progress events own the panel meanwhile
 
-  if (s.updating || updating || installing) return; // progress events own the panel meanwhile
-
+  const inst = s.install;
   const no = (title) => (lines({ title, bar: 0 }), setAction(null, 'PLAY', false));
-  if (noGame) return showSetup(s.settings.game_dir);
   // A fresh disc install has no ffxivgame.exe yet: the update brings it.
   if (s.update && s.update.count > 0) {
     lines({
@@ -176,16 +437,113 @@ function render(s) {
   setAction('play', 'PLAY');
 }
 
-async function refresh(fromServer) {
+// The saved password signs in by itself; a failure falls back to the form.
+async function signInSaved() {
+  showView('ready');
+  $('pill-dot').className = 'dot busy';
+  lines({ title: 'Signing in…', bar: 0 });
+  setAction(null, 'PLAY', false);
   try {
-    render(await invoke('get_status', { refresh: fromServer }));
+    render(await invoke('sign_in', { password: null, savePassword: false }));
+    autoUpdate();
   } catch (e) {
-    lines({ title: String(e) });
+    showView('signin-form');
+    $('signin-error').textContent = String(e);
+    $('password').focus();
   }
 }
 
-function autoUpdate() {
-  if (status?.signed_in && status.update?.count > 0 && !status.updating && !updating) startUpdate();
+$('signin-form').addEventListener('submit', (ev) => {
+  ev.preventDefault();
+  $('signin-error').textContent = '';
+  busy($('signin'), 'SIGNING IN…', async () => {
+    try {
+      render(await invoke('sign_in', {
+        password: $('password').value,
+        savePassword: $('remember').checked,
+      }));
+      $('password').value = '';
+      autoUpdate();
+    } catch (e) {
+      $('signin-error').textContent = String(e);
+    }
+  });
+});
+
+$('menu-add').addEventListener('click', addAccount);
+
+function editAccount() {
+  closeMenu();
+  const acct = selectedAccount(status);
+  $('e-what').textContent = `${acct.user} on ${acct.server.name}`;
+  $('e-label').value = acct.label;
+  $('e-keep').checked = acct.save_password;
+  $('e-password').value = '';
+  $('edit-error').textContent = '';
+  $('edit-dlg').showModal();
+}
+$('menu-edit').addEventListener('click', editAccount);
+$('edit-account').addEventListener('click', (ev) => {
+  ev.preventDefault();
+  editAccount();
+});
+
+$('e-save').addEventListener('click', async (ev) => {
+  ev.preventDefault();
+  try {
+    render(await invoke('edit_account', {
+      id: selectedAccount(status).id,
+      label: $('e-label').value,
+      savePassword: $('e-keep').checked,
+      password: $('e-password').value || null,
+    }));
+    $('edit-dlg').close();
+  } catch (e) {
+    $('edit-error').textContent = String(e);
+  }
+});
+
+$('e-remove').addEventListener('click', async () => {
+  const acct = selectedAccount(status);
+  if (!(await ask(`Remove ${acct.label}? Its saved password is deleted too.`))) return;
+  try {
+    autoTried.delete(acct.id);
+    render(await invoke('remove_account', { id: acct.id }));
+    $('edit-dlg').close();
+  } catch (e) {
+    $('edit-error').textContent = String(e);
+  }
+});
+
+$('sign-out').addEventListener('click', async (ev) => {
+  ev.preventDefault();
+  if (updating) return;
+  try {
+    // Signing out means typing the password next time, even when one is saved.
+    autoTried.add(status.signed_in);
+    render(await invoke('sign_out'));
+  } catch (e) {
+    $('play-error').textContent = String(e);
+  }
+});
+
+// What the big button does: 'update', 'cancel', 'play', or nothing (disabled).
+let action = null;
+
+function setAction(kind, label, enabled = true) {
+  action = kind;
+  $('action').textContent = label;
+  $('action').disabled = !enabled;
+}
+
+function lines({ title = '', time = '', speed = '', bytes = '', bar = null, cls = '' }) {
+  const set = (id, text) => { $(id).textContent = text; $(id).title = text; };
+  set('status-line', title);
+  $('status-line').className = 'st-title ' + cls;
+  set('time-line', time);
+  set('speed-line', speed);
+  set('bytes-line', bytes);
+  if (bar !== null) $('bar').style.width = Math.min(100, bar * 100) + '%';
 }
 
 // Download speed over the last 15 seconds. A running average would sink toward zero while bytes
@@ -254,11 +612,6 @@ async function startUpdate() {
 $('action').addEventListener('click', async () => {
   $('play-error').textContent = '';
   if (action === 'update') return startUpdate();
-  if (action === 'install') return pickDiscImage();
-  if (action === 'cancel-install') {
-    setAction(null, 'CANCELLING\u2026', false);
-    return invoke('cancel_install');
-  }
   if (action === 'cancel') {
     setAction(null, 'CANCELLING…', false);
     return invoke('cancel_update');
@@ -277,85 +630,9 @@ $('action').addEventListener('click', async () => {
 });
 
 listen('game-exited', () => refresh(false));
+// A client update that failed: the client already built started instead.
+listen('client-fallback', (e) => { $('play-error').textContent = e.payload; });
 
-// --- installing from the player's disc image --------------------------------
-
-// First run, signed in or not: install the game before anything else.
-function showSetup(dir) {
-  showView('ready');
-  $('server').disabled = installing;
-  lines({
-    title: dir ? 'That folder isn\u2019t a FINAL FANTASY XIV install.' : 'Install FINAL FANTASY XIV',
-    time: 'Install from your disc image (.7z, .iso or .bin/.cue): choose it, or drop it here.',
-    bar: 0,
-  });
-  setAction('install', 'INSTALL');
-}
-
-$('use-folder').addEventListener('click', async (ev) => {
-  ev.preventDefault();
-  const dir = await pickPath({ multiple: false, directory: true, title: 'Choose your FINAL FANTASY XIV folder' });
-  if (!dir) return;
-  try {
-    render(await invoke('save_settings', { settings: { ...status.settings, game_dir: dir } }));
-  } catch (e) {
-    $('play-error').textContent = String(e);
-  }
-});
-const IMAGE_TYPES = ['7z', 'iso', 'bin', 'cue'];
-let installing = false;
-
-async function pickDiscImage() {
-  const image = await pickPath({
-    multiple: false,
-    directory: false,
-    title: 'Choose your disc image',
-    filters: [{ name: 'Disc image', extensions: IMAGE_TYPES }],
-  });
-  if (image) installFromDisc(image);
-}
-
-async function installFromDisc(image) {
-  if (installing || updating) return;
-  installing = true;
-  $('server').disabled = true;
-  $('setup-links').hidden = true;
-  $('play-error').textContent = '';
-  setAction('cancel-install', 'CANCEL');
-  lines({ title: 'Checking your disc image\u2026', bar: 0 });
-  let result;
-  try {
-    result = await invoke('install_from_disc', { image, server: $('server').value });
-  } catch (e) {
-    installing = false;
-    await refresh(false);
-    $('play-error').textContent = String(e);
-    return;
-  }
-  installing = false;
-  render(result);
-  // The patches up to 1.23b come from the server: after sign-in when not signed in yet.
-  if (!result.signed_in) $('signin-error').textContent = 'The game is installed. Log in to update it to 1.23b.';
-  autoUpdate();
-}
-
-listen('install-progress', (e) => {
-  const p = e.payload;
-  lines({
-    title: p.label,
-    time: `Step ${p.step} of ${p.steps}`,
-    bytes: p.fraction != null ? `${Math.floor(p.fraction * 100)}%` : p.detail,
-    bar: p.fraction ?? 0,
-  });
-});
-
-// Dropping the image on the window starts the install, when there is nothing installed yet.
-window.__TAURI__.webview.getCurrentWebview().onDragDropEvent((e) => {
-  if (e.payload.type !== 'drop' || action !== 'install') return;
-  const image = e.payload.paths.find((p) => IMAGE_TYPES.includes(p.split('.').pop().toLowerCase()));
-  if (image) installFromDisc(image);
-  else $('play-error').textContent = 'Drop your disc image: a .7z, .iso, or .bin/.cue file.';
-});
 // The launcher's own client being built (or rebuilt) before Play.
 listen('client-progress', (e) => {
   const p = e.payload;
@@ -387,18 +664,6 @@ listen('update-finished', async (e) => {
   updating = false;
   await refresh(false);
   if (!e.payload.ok) $('play-error').textContent = e.payload.error;
-});
-
-$('sign-out').addEventListener('click', async (ev) => {
-  ev.preventDefault();
-  if (updating) return;
-  try {
-    const st = await invoke('sign_out');
-    firstRender = true;
-    render(st);
-  } catch (e) {
-    $('play-error').textContent = String(e);
-  }
 });
 
 // --- news ------------------------------------------------------------------
@@ -484,25 +749,22 @@ $('next').addEventListener('click', () => showSlide(slide + 1));
 
 // --- settings -------------------------------------------------------------
 
-function serverRow(srv = {}) {
-  const row = $('server-row').content.firstElementChild.cloneNode(true);
-  for (const input of row.querySelectorAll('input')) input.value = srv[input.dataset.k] || '';
-  row.querySelector('.remove').addEventListener('click', () => row.remove());
-  return row;
-}
-
-$('open-settings').addEventListener('click', () => {
+function openSettings() {
+  closeMenu();
   const s = status.settings;
   $('s-game-dir').value = s.game_dir || '';
   $('s-cache-dir').value = s.patch_cache_dir || '';
   $('s-keep').checked = !!s.keep_patches;
   $('s-xivboot').value = s.xivboot || '';
-  $('s-servers').replaceChildren(...s.servers.map(serverRow));
+  $('s-verbose').checked = !!s.verbose_logging;
   $('settings-error').textContent = '';
   $('settings').showModal();
+}
+$('open-settings').addEventListener('click', openSettings);
+$('fr-settings').addEventListener('click', (ev) => {
+  ev.preventDefault();
+  openSettings();
 });
-
-$('s-add-server').addEventListener('click', () => $('s-servers').append(serverRow()));
 
 for (const btn of document.querySelectorAll('[data-pick]')) {
   btn.addEventListener('click', async () => {
@@ -514,20 +776,13 @@ for (const btn of document.querySelectorAll('[data-pick]')) {
 $('s-save').addEventListener('click', async (ev) => {
   ev.preventDefault();
   const opt = (v) => (v.trim() ? v.trim() : null);
-  const servers = [...$('s-servers').querySelectorAll('fieldset')].map((row) => {
-    const srv = {};
-    for (const input of row.querySelectorAll('input')) srv[input.dataset.k] = input.value.trim();
-    if (!srv.signup_url) delete srv.signup_url;
-    return srv;
-  }).filter((srv) => srv.name && srv.login_url && srv.lobby_host);
-
   const settings = {
     ...status.settings,
     game_dir: opt($('s-game-dir').value),
     patch_cache_dir: opt($('s-cache-dir').value),
     keep_patches: $('s-keep').checked,
     xivboot: opt($('s-xivboot').value),
-    servers,
+    verbose_logging: $('s-verbose').checked,
   };
   try {
     render(await invoke('save_settings', { settings }));
@@ -538,6 +793,25 @@ $('s-save').addEventListener('click', async (ev) => {
     $('settings-error').textContent = String(e);
   }
 });
+
+for (const link of document.querySelectorAll('.open-log, .open-logs')) {
+  link.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    invoke('open_logs').catch(() => {});
+  });
+}
+
+window.__TAURI__.app?.getVersion?.().then((v) => { $('fr-version').textContent = `Launcher ${v}`; }, () => {});
+
+// The page is laid out for 1024×768. Where the title bar is drawn inside the window's size
+// (macOS), the window grows by the missing height.
+async function fitWindow() {
+  const short = 768 - window.innerHeight;
+  if (short <= 0) return;
+  const { getCurrentWindow, LogicalSize } = window.__TAURI__.window;
+  await getCurrentWindow().setSize(new LogicalSize(1024, 768 + short));
+}
+fitWindow().catch(() => {});
 
 refresh(true);
 loadNews();

@@ -49,9 +49,9 @@ each test's folders for a look afterwards.
 
 | Area | Tests |
 |---|---|
-| Start: the sign-in form, default and listed servers, a remembered account | test_home |
-| Sign-in: good, wrong password, empty fields, server down, remember across a restart, sign out | test_signin |
-| Sign-up: passwords that differ, a taken name, a new account | test_signin |
+| Start: the first run (game files, then an account), listed and own servers, an older launcher's remembered sign-in becoming an account | test_home |
+| Accounts: adding one signs in, wrong password, empty fields, server down, a server by address, a saved password across a restart, typing it after a restart, sign out, switching, rename, remove | test_signin |
+| Sign-up from the account form: passwords that differ, a taken name, a new account | test_signin |
 | Patching: up to date, applies game and boot patches (writes, deletes), keep patches, a dropped download resumed, a damaged patch refused, Cancel then carry on (no patch fetched twice, the partial one resumed) | test_patch |
 | The manifest from `make-manifest` | test_patch |
 | Disc image install: good `.7z`, bare `.iso`, `.bin`/`.cue`, another file, a damaged image, an archive that won't unpack, Cancel; then the patches | test_disc |

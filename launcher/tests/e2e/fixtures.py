@@ -219,14 +219,15 @@ print("Ready", flush=True)
 '''
 
 # tools/build_posix.py: records its arguments, prints XIV_PROGRESS lines, makes
-# build/xivboot (the fake one from harness.py). FAKE_BUILD_FAIL makes it fail.
+# build/xivboot (the fake one from harness.py). FAKE_BUILD_FAIL, or a FAIL_BUILD
+# file in the sources, makes it fail.
 FAKE_BUILD = r'''import json, os, shutil, sys
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 log = os.path.join(root, "build-runs.json")
 runs = json.load(open(log)) if os.path.exists(log) else []
 runs.append(sys.argv[1:])
 json.dump(runs, open(log, "w"))
-if os.environ.get("FAKE_BUILD_FAIL"):
+if os.environ.get("FAKE_BUILD_FAIL") or os.path.exists(os.path.join(root, "FAIL_BUILD")):
     sys.exit("error: the build failed on purpose")
 for step in ("translate", "compile", "link"):
     print("@progress %s 1 1" % step, flush=True)

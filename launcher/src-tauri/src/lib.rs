@@ -4,10 +4,12 @@ pub mod disc;
 pub mod download;
 pub mod driver;
 pub mod launch;
+pub mod logging;
 pub mod login;
 pub mod manifest;
 pub mod news;
 pub mod patcher;
+pub mod secrets;
 pub mod selfupdate;
 pub mod settings;
 pub mod testenv;
@@ -22,12 +24,12 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder
 
 use manifest::{Manifest, Server};
 use patcher::{InstallState, Progress};
-use settings::Settings;
+use settings::{Account, Settings};
 
-/// A sign-in the server's login page reported.
+/// A sign-in the server's login page reported, for one account.
 #[derive(Clone)]
 struct Session {
-    server: String,
+    account: String,
     id: String,
 }
 
@@ -56,7 +58,7 @@ struct Status {
     manifest_error: Option<String>,
     update: Option<UpdateInfo>,
     updating: bool,
-    /// The server signed in to, if any.
+    /// The id of the account signed in, if any.
     signed_in: Option<String>,
 }
 
@@ -146,7 +148,7 @@ fn status(state: &AppState) -> Status {
             .lock()
             .unwrap()
             .as_ref()
-            .map(|s| s.server.clone()),
+            .map(|s| s.account.clone()),
         settings,
     }
 }
@@ -174,11 +176,21 @@ async fn refresh_manifest(state: &AppState) {
 }
 
 #[tauri::command]
-async fn get_status(state: State<'_, AppState>, refresh: bool) -> Result<Status, String> {
+async fn get_status(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    refresh: bool,
+) -> Result<Status, String> {
     // The manifest is public (it also lists the servers); patching itself waits for a sign-in.
     if refresh && state.update.lock().unwrap().is_none() {
         refresh_manifest(&state).await;
     }
+    let listed = status(&state).servers;
+    let mut settings = state.settings.lock().unwrap();
+    if settings.migrate(&listed) {
+        let _ = settings.save(&settings_path(&app)?);
+    }
+    drop(settings);
     Ok(status(&state))
 }
 
@@ -186,24 +198,30 @@ async fn get_status(state: State<'_, AppState>, refresh: bool) -> Result<Status,
 async fn save_settings(
     app: AppHandle,
     state: State<'_, AppState>,
-    settings: Settings,
+    mut settings: Settings,
 ) -> Result<Status, String> {
     for s in &settings.servers {
-        if s.lobby_host.len() > launch::LOBBY_HOST_MAX {
-            return Err(format!(
-                "{}: the lobby host name can be at most {} characters",
-                s.name,
-                launch::LOBBY_HOST_MAX
-            ));
-        }
+        check_server(s)?;
+    }
+    // Accounts change only through their own commands.
+    {
+        let current = state.settings.lock().unwrap();
+        settings.accounts = current.accounts.clone();
+        settings.selected = current.selected.clone();
     }
     settings.save(&settings_path(&app)?)?;
+    if settings.verbose_logging != logging::verbose() {
+        logging::set_verbose(settings.verbose_logging);
+        logging::info(format!(
+            "verbose logging {}",
+            if settings.verbose_logging { "on" } else { "off" }
+        ));
+    }
     *state.settings.lock().unwrap() = settings;
     Ok(status(&state))
 }
 
-#[tauri::command]
-async fn start_update(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+async fn start_update_inner(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     if state.session.lock().unwrap().is_none() {
         return Err("sign in first".into());
     }
@@ -219,6 +237,16 @@ async fn start_update(app: AppHandle, state: State<'_, AppState>) -> Result<(), 
     }
     let manifest = state.manifest.lock().unwrap().clone()?;
     let patches = patcher::needed(&manifest, &game_dir);
+    logging::info(format!(
+        "update {}: {} patches, {} bytes, to {}",
+        game_dir.display(),
+        patches.len(),
+        patches.iter().map(|p| p.size).sum::<u64>(),
+        manifest.game_version
+    ));
+    for p in &patches {
+        logging::debug(format!("  patch {} ({:?}, {} bytes)", p.path, p.repo, p.size));
+    }
     if patches.is_empty() {
         return Ok(());
     }
@@ -269,6 +297,10 @@ async fn start_update(app: AppHandle, state: State<'_, AppState>) -> Result<(), 
             Err(_) if cancelled => Some("Update cancelled.".to_string()),
             Err(e) => Some(e),
         };
+        match &error {
+            None => logging::info("update finished"),
+            Some(e) => logging::error(format!("update stopped: {e}")),
+        }
         let _ = app.emit("update-progress", state.progress.lock().unwrap().clone());
         let _ = app.emit(
             "update-finished",
@@ -293,70 +325,206 @@ fn cancel_update(state: State<'_, AppState>) {
     }
 }
 
-async fn start_session(
-    app: &AppHandle,
-    state: &AppState,
-    server: String,
-    id: String,
-    remember: Option<String>,
-) -> Result<Status, String> {
-    *state.session.lock().unwrap() = Some(Session {
-        server: server.clone(),
-        id,
-    });
-    {
-        let mut settings = state.settings.lock().unwrap();
-        settings.last_server = Some(server);
-        settings.last_user = remember;
-        let _ = settings.save(&settings_path(app)?);
+fn check_server(s: &Server) -> Result<(), String> {
+    if s.lobby_host.is_empty() || s.lobby_host.len() > launch::LOBBY_HOST_MAX {
+        return Err(format!(
+            "{}: the lobby host name must be 1 to {} characters.",
+            s.name,
+            launch::LOBBY_HOST_MAX
+        ));
     }
-    refresh_manifest(state).await;
-    Ok(status(state))
+    if s.login_url.trim().is_empty() {
+        return Err(format!("{}: the sign-in address is missing.", s.name));
+    }
+    Ok(())
 }
 
-fn server_named(state: &AppState, name: &str) -> Result<Server, String> {
-    status(state)
-        .servers
-        .into_iter()
-        .find(|s| s.name == name)
-        .ok_or_else(|| "Choose a server.".to_string())
+fn busy(state: &AppState) -> Result<(), String> {
+    if state.update.lock().unwrap().is_some() || INSTALLING.load(Ordering::SeqCst) {
+        return Err("Wait for the update to finish.".into());
+    }
+    Ok(())
 }
 
-#[tauri::command]
-async fn sign_in(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    server: String,
+fn save(app: &AppHandle, state: &AppState, settings: Settings) -> Result<(), String> {
+    settings.save(&settings_path(app)?)?;
+    *state.settings.lock().unwrap() = settings;
+    Ok(())
+}
+
+/// A new account, as the account form sends it.
+#[derive(serde::Deserialize)]
+struct NewAccount {
+    label: String,
+    server: Server,
     user: String,
     password: String,
-    remember: bool,
+    save_password: bool,
+    /// Set when the account is to be created on the server, not just signed in to.
+    email: Option<String>,
+}
+
+/// Adds an account after signing in to it (or creating it), so a wrong password or a server that
+/// is down is found before anything is saved. The new account is selected and signed in.
+async fn add_account_inner(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    account: NewAccount,
 ) -> Result<Status, String> {
-    let srv = server_named(&state, &server)?;
-    let user = user.trim().to_string();
-    if user.is_empty() || password.is_empty() {
+    let mut server = account.server;
+    server.name = server.name.trim().to_string();
+    server.login_url = server.login_url.trim().to_string();
+    server.lobby_host = server.lobby_host.trim().to_string();
+    if server.name.is_empty() {
+        server.name = server.lobby_host.clone();
+    }
+    check_server(&server)?;
+    let user = account.user.trim().to_string();
+    if user.is_empty() || account.password.is_empty() {
         return Err("Enter your account name and password.".into());
     }
-    let id = login::sign_in(&srv.login_url, &user, &password).await?;
-    start_session(&app, &state, server, id, remember.then_some(user)).await
+    let session = match account.email.as_deref() {
+        Some(email) => {
+            let url = server
+                .signup_url
+                .clone()
+                .ok_or("This server doesn't take new accounts here.")?;
+            login::sign_up(&url, &user, &account.password, email.trim()).await?
+        }
+        None => login::sign_in(&server.login_url, &user, &account.password).await?,
+    };
+
+    let mut settings = state.settings.lock().unwrap().clone();
+    let id = settings::new_account_id(&settings.accounts);
+    if account.save_password {
+        secrets::set(&id, &account.password)?;
+    }
+    let label = account.label.trim();
+    settings.accounts.push(Account {
+        id: id.clone(),
+        label: if label.is_empty() { user.clone() } else { label.to_string() },
+        user,
+        server,
+        save_password: account.save_password,
+    });
+    settings.selected = Some(id.clone());
+    save(&app, &state, settings)?;
+    *state.session.lock().unwrap() = Some(Session {
+        account: id,
+        id: session,
+    });
+    refresh_manifest(&state).await;
+    Ok(status(&state))
+}
+
+/// Renames an account, or changes whether its password is kept. A new password replaces the
+/// saved one.
+#[tauri::command]
+fn edit_account(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    label: String,
+    save_password: bool,
+    password: Option<String>,
+) -> Result<Status, String> {
+    let mut settings = state.settings.lock().unwrap().clone();
+    let account = settings
+        .accounts
+        .iter_mut()
+        .find(|a| a.id == id)
+        .ok_or("That account is gone.")?;
+    let label = label.trim();
+    if !label.is_empty() {
+        account.label = label.to_string();
+    }
+    match (save_password, password.filter(|p| !p.is_empty())) {
+        (true, Some(p)) => secrets::set(&id, &p)?,
+        (true, None) if !account.save_password => {
+            return Err("Enter the password to keep.".into())
+        }
+        (true, None) => {}
+        (false, _) => secrets::delete(&id),
+    }
+    account.save_password = save_password;
+    save(&app, &state, settings)?;
+    Ok(status(&state))
 }
 
 #[tauri::command]
-async fn sign_up(
+fn remove_account(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<Status, String> {
+    busy(&state)?;
+    let mut settings = state.settings.lock().unwrap().clone();
+    settings.accounts.retain(|a| a.id != id);
+    if settings.selected.as_deref() == Some(id.as_str()) {
+        settings.selected = settings.accounts.first().map(|a| a.id.clone());
+    }
+    secrets::delete(&id);
+    save(&app, &state, settings)?;
+    let mut session = state.session.lock().unwrap();
+    if session.as_ref().is_some_and(|s| s.account == id) {
+        *session = None;
+    }
+    drop(session);
+    Ok(status(&state))
+}
+
+/// Makes another account the one Play uses. Its sign-in starts over.
+#[tauri::command]
+fn select_account(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<Status, String> {
+    busy(&state)?;
+    let mut settings = state.settings.lock().unwrap().clone();
+    if settings.account(&id).is_none() {
+        return Err("That account is gone.".into());
+    }
+    settings.selected = Some(id.clone());
+    save(&app, &state, settings)?;
+    let mut session = state.session.lock().unwrap();
+    if session.as_ref().is_some_and(|s| s.account != id) {
+        *session = None;
+    }
+    drop(session);
+    Ok(status(&state))
+}
+
+/// Signs in to the selected account, with the password given or the saved one. With `save`, a
+/// password given is kept in the keychain for next time.
+async fn sign_in_inner(
     app: AppHandle,
     state: State<'_, AppState>,
-    server: String,
-    user: String,
-    password: String,
-    email: String,
+    password: Option<String>,
+    save_password: bool,
 ) -> Result<Status, String> {
-    let srv = server_named(&state, &server)?;
-    let url = srv
-        .signup_url
-        .clone()
-        .ok_or("This server doesn't take new accounts here.")?;
-    let user = user.trim().to_string();
-    let id = login::sign_up(&url, &user, &password, email.trim()).await?;
-    start_session(&app, &state, server, id, Some(user)).await
+    let account = state
+        .settings
+        .lock()
+        .unwrap()
+        .selected_account()
+        .cloned()
+        .ok_or("Add an account first.")?;
+    let given = password.filter(|p| !p.is_empty());
+    let password = match given.clone() {
+        Some(p) => p,
+        None if account.save_password => {
+            secrets::get(&account.id).ok_or("Enter your password: the saved one is gone.")?
+        }
+        None => return Err("Enter your password.".into()),
+    };
+    let session = login::sign_in(&account.server.login_url, &account.user, &password).await?;
+    if let (true, Some(p)) = (save_password, given) {
+        secrets::set(&account.id, &p)?;
+        let mut settings = state.settings.lock().unwrap().clone();
+        if let Some(a) = settings.accounts.iter_mut().find(|a| a.id == account.id) {
+            a.save_password = true;
+        }
+        save(&app, &state, settings)?;
+    }
+    *state.session.lock().unwrap() = Some(Session {
+        account: account.id,
+        id: session,
+    });
+    refresh_manifest(&state).await;
+    Ok(status(&state))
 }
 
 #[tauri::command]
@@ -368,8 +536,7 @@ fn sign_out(state: State<'_, AppState>) -> Result<Status, String> {
     Ok(status(&state))
 }
 
-#[tauri::command]
-async fn play(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+async fn play_inner(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
     let session = state
         .session
         .lock()
@@ -384,11 +551,10 @@ async fn play(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> 
         return Err("the game needs updating first".into());
     }
     let srv = st
-        .servers
-        .iter()
-        .find(|s| s.name == session.server)
-        .cloned()
-        .ok_or("that server is gone")?;
+        .settings
+        .account(&session.account)
+        .map(|a| a.server.clone())
+        .ok_or("that account is gone")?;
     let game_dir = st
         .settings
         .game_dir
@@ -402,12 +568,21 @@ async fn play(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> 
         (None, true) => Some(ensure_client(&app, &state, &game_dir, &srv.lobby_host).await?),
         (None, false) => None,
     };
+    logging::info(format!(
+        "start the game: {} on lobby {}, client {}",
+        game_dir.display(),
+        srv.lobby_host,
+        xivboot
+            .as_deref()
+            .map_or("ffxivgame.exe".into(), |p| p.display().to_string())
+    ));
     let wait = launch::start(&launch::Launch {
         game_dir: &game_dir,
         session: &session.id,
         lobby_host: &srv.lobby_host,
         xivboot: xivboot.as_deref(),
         log_dir: &log_dir,
+        verbose: st.settings.verbose_logging,
     })?;
 
     // Out of the way while the game runs; back when it quits.
@@ -416,6 +591,7 @@ async fn play(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> 
     }
     std::thread::spawn(move || {
         wait();
+        logging::info("the game exited: its output is in game.log");
         if let Some(window) = app
             .get_webview_window("main")
             .filter(|_| !testenv::hidden())
@@ -441,10 +617,17 @@ async fn ensure_client(
     if st.launcher_too_old {
         return Err("This client needs a newer launcher: update the launcher first.".into());
     }
+    logging::info(format!(
+        "client {} at {}: {}",
+        if src.owned { "owned" } else { "developer's" },
+        src.dir.display(),
+        if st.ready { "up to date" } else { "needs a build" }
+    ));
     if !st.ready {
-        let app_dir = data_dir(app)?.join("client");
+        let app_dir = data_dir(app)?.join("client").join("app");
+        logging::begin_tool("build");
         let (app2, game_dir, host) = (app.clone(), game_dir.to_path_buf(), host.to_string());
-        tauri::async_runtime::spawn_blocking(move || {
+        let built = tauri::async_runtime::spawn_blocking(move || {
             let src = client::source();
             let args = client::BuildArgs {
                 game_dir: &game_dir,
@@ -456,7 +639,22 @@ async fn ensure_client(
             })
         })
         .await
-        .map_err(|e| e.to_string())??;
+        .map_err(|e| e.to_string())
+        .and_then(|r| r);
+        logging::end_tool();
+        match logging::failed("client build", built) {
+            Ok(()) => logging::info("client built"),
+            // the last good client still plays: builds go live only once finished
+            Err(e) if st.has_xivboot => {
+                let old = st.built.as_deref().unwrap_or("the last one");
+                logging::info(format!("playing the client already built ({old})"));
+                let _ = app.emit(
+                    "client-fallback",
+                    format!("The client update failed, so the client already built ({old}) started. {e}"),
+                );
+            }
+            Err(e) => return Err(e),
+        }
     }
     Ok(client::xivboot(&src))
 }
@@ -466,21 +664,19 @@ static INSTALLING: AtomicBool = AtomicBool::new(false);
 
 /// Installs the game from the player's disc image, then points Settings at it. The patches and the
 /// client build follow as for any install.
-#[tauri::command]
-async fn install_from_disc(
+async fn install_from_disc_inner(
     app: AppHandle,
     state: State<'_, AppState>,
     image: String,
-    server: String,
 ) -> Result<Status, String> {
-    // Comes before sign-in: the client is built for the server picked in the top bar.
-    let server = state
-        .session
-        .lock()
-        .unwrap()
-        .as_ref()
-        .map_or(server, |s| s.server.clone());
-    let host = server_named(&state, &server)?.lobby_host;
+    // Often comes before any account: the client is then built for the first listed server.
+    let st = status(&state);
+    let host = st
+        .settings
+        .selected_account()
+        .map(|a| a.server.lobby_host.clone())
+        .or_else(|| st.servers.first().map(|s| s.lobby_host.clone()))
+        .unwrap_or_else(|| "127.0.0.1".into());
     if state.update.lock().unwrap().is_some() {
         return Err("wait for the update to finish".into());
     }
@@ -488,9 +684,9 @@ async fn install_from_disc(
         return Err("an install is already running".into());
     }
     disc::CANCEL.store(false, Ordering::SeqCst);
-    let install_dir = disc::default_install_dir().ok_or("no home folder")?;
+    let install_dir = disc::default_install_dir(&data_dir(&app)?);
     let work_dir = cache_dir(&app)?.join("disc");
-    let app_dir = data_dir(&app)?.join("client");
+    let app_dir = data_dir(&app)?.join("client").join("app");
     let emitter = app.clone();
     let dir = install_dir.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
@@ -556,6 +752,194 @@ async fn install_launcher_update(app: AppHandle) -> Result<(), String> {
     app.restart()
 }
 
+
+// The window's commands that do something worth a record: each logs what it is asked to do and
+// any error it hands back.
+
+#[tauri::command]
+async fn add_account(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    account: NewAccount,
+) -> Result<Status, String> {
+    logging::info(format!(
+        "add account: {} on {} ({}){}",
+        account.user.trim(),
+        account.server.name,
+        account.server.login_url,
+        if account.email.is_some() { ", creating it" } else { "" }
+    ));
+    logging::failed("add account", add_account_inner(app, state, account).await)
+}
+
+#[tauri::command]
+async fn sign_in(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    password: Option<String>,
+    save_password: bool,
+) -> Result<Status, String> {
+    let saved = password.as_deref().is_none_or(str::is_empty);
+    logging::info(format!(
+        "sign in{}",
+        if saved { " with the saved password" } else { "" }
+    ));
+    logging::failed(
+        "sign in",
+        sign_in_inner(app, state, password, save_password).await,
+    )
+}
+
+#[tauri::command]
+async fn play(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    logging::info("play");
+    logging::failed("play", play_inner(app, state).await)
+}
+
+#[tauri::command]
+async fn install_from_disc(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    image: String,
+) -> Result<Status, String> {
+    logging::info(format!("install from disc image {image}"));
+    logging::begin_tool("install");
+    let r = install_from_disc_inner(app, state, image).await;
+    logging::end_tool();
+    if r.is_ok() {
+        logging::info("install finished");
+    }
+    logging::failed("install", r)
+}
+
+#[tauri::command]
+async fn start_update(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    logging::info("update");
+    logging::failed("update", start_update_inner(app, state).await)
+}
+
+/// Where the game's installer can be downloaded from: the same .7z dump disc::KNOWN describes, so
+/// the install checks it as it would a player's own copy. A debug build can be pointed elsewhere
+/// (XIV_LAUNCHER_MIRROR_URL).
+const MIRROR: &str = "https://axi.sfo3.cdn.digitaloceanspaces.com/ffxiv_installer.7z";
+
+fn mirror_url() -> Result<String, String> {
+    if let Some(url) = testenv::setting("XIV_LAUNCHER_MIRROR_URL") {
+        return Ok(url);
+    }
+    if testenv::offline() {
+        return Err("offline: no mirror".into());
+    }
+    Ok(MIRROR.into())
+}
+
+#[derive(Clone, Serialize)]
+struct MirrorProgress {
+    done: u64,
+    total: u64,
+}
+
+/// Downloads the game's installer from the mirror (resuming a download stopped earlier), then
+/// installs it as install_from_disc does. The download is deleted once the install worked.
+#[tauri::command]
+async fn install_from_mirror(app: AppHandle, state: State<'_, AppState>) -> Result<Status, String> {
+    let url = mirror_url()?;
+    logging::info(format!("download the installer from {url}"));
+    if state.update.lock().unwrap().is_some() {
+        return Err("Wait for the update to finish.".into());
+    }
+    if INSTALLING.swap(true, Ordering::SeqCst) {
+        return Err("an install is already running".into());
+    }
+    disc::CANCEL.store(false, Ordering::SeqCst);
+    let fetched = async {
+        let head = state
+            .client
+            .head(&url)
+            .send()
+            .await
+            .map_err(|e| format!("Could not reach the download server: {e}"))?;
+        if !head.status().is_success() {
+            return Err(format!("The download server answered {} for {url}", head.status()));
+        }
+        let total = head
+            .headers()
+            .get(reqwest::header::CONTENT_LENGTH)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<u64>().ok())
+            .filter(|&n| n > 0)
+            .ok_or("The download server didn't say how big the installer is.")?;
+        let name = url.rsplit('/').next().filter(|n| !n.is_empty()).unwrap_or("installer.7z");
+        let dest = cache_dir(&app)?.join("installer").join(name);
+        logging::info(format!("installer: {total} bytes to {}", dest.display()));
+        let mut last = std::time::Instant::now();
+        let emitter = app.clone();
+        download::fetch_unchecked(&state.client, &url, &dest, total, &disc::CANCEL, |done| {
+            if done == total || last.elapsed().as_millis() >= 250 {
+                last = std::time::Instant::now();
+                let _ = emitter.emit("mirror-progress", MirrorProgress { done, total });
+            }
+        })
+        .await
+        .map_err(|e| {
+            if disc::CANCEL.load(Ordering::SeqCst) {
+                "Cancelled.".to_string()
+            } else {
+                e
+            }
+        })?;
+        Ok(dest)
+    }
+    .await;
+    INSTALLING.store(false, Ordering::SeqCst);
+    let dest = logging::failed("download the installer", fetched)?;
+    logging::info("installer downloaded");
+
+    logging::begin_tool("install");
+    let r = install_from_disc_inner(app, state, dest.to_string_lossy().into_owned()).await;
+    logging::end_tool();
+    if r.is_ok() {
+        logging::info("install finished");
+        let _ = std::fs::remove_file(&dest);
+    }
+    logging::failed("install", r)
+}
+
+/// Opens the folder of logs in the system's file browser.
+#[tauri::command]
+fn open_logs(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let dir = log_dir(&app)?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    logging::info(format!("open logs folder {}", dir.display()));
+    app.opener()
+        .open_path(dir.to_string_lossy(), None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+/// The launcher's identifier was com.joshuat.xiv-launcher: its folders move to the new one's
+/// names once, so settings, the client and downloaded patches carry over.
+fn move_old_folders(app: &AppHandle) {
+    if testenv::home().is_some() {
+        return;
+    }
+    const OLD: &str = "com.joshuat.xiv-launcher";
+    let new = app.config().identifier.clone();
+    let p = app.path();
+    for d in [p.app_config_dir(), p.app_data_dir(), p.app_cache_dir(), p.app_log_dir()]
+        .into_iter()
+        .flatten()
+    {
+        if d.file_name().and_then(|n| n.to_str()) != Some(new.as_str()) {
+            continue;
+        }
+        let old = d.with_file_name(OLD);
+        if old.is_dir() && !d.exists() {
+            let _ = std::fs::rename(&old, &d);
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -563,7 +947,36 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
+            move_old_folders(app.handle());
             let settings = Settings::load(&settings_path(app.handle())?);
+            if let Ok(dir) = log_dir(app.handle()) {
+                logging::start(&dir, settings.verbose_logging);
+            }
+            logging::info(format!(
+                "XIV on Anything launcher {} on {}{}",
+                env!("CARGO_PKG_VERSION"),
+                platform(),
+                if cfg!(debug_assertions) { " (debug build)" } else { "" }
+            ));
+            for (what, d) in [
+                ("settings", config_dir(app.handle())),
+                ("data", data_dir(app.handle())),
+                ("cache", cache_dir(app.handle())),
+                ("logs", log_dir(app.handle())),
+            ] {
+                if let Ok(d) = d {
+                    logging::info(format!("{what}: {}", d.display()));
+                }
+            }
+            if let Ok(d) = data_dir(app.handle()) {
+                client::set_root(d.join("client"));
+            }
+            let src = client::source();
+            logging::info(format!("client sources: {}", src.dir.display()));
+            logging::info(format!("client Play runs: {}", client::xivboot(&src).display()));
+            if let Some(g) = &settings.game_dir {
+                logging::info(format!("game: {}", g.display()));
+            }
             app.manage(AppState {
                 settings: Mutex::new(settings),
                 session: Mutex::new(None),
@@ -580,12 +993,13 @@ pub fn run() {
             if testenv::hidden() {
                 app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             }
+            // The window opens at 1024×768; the page grows it by the title bar where the
+            // title bar is drawn inside that size (ui/app.js, fitWindow).
             WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .visible(!testenv::hidden())
-                .title("FINAL FANTASY XIV Launcher")
-                // The retail launcher's size.
-                .inner_size(1280.0, 720.0)
+                .title("XIV on Anything")
                 .resizable(false)
+                .inner_size(1024.0, 768.0)
                 .build()?;
             driver::start(app.handle());
             Ok(())
@@ -596,12 +1010,17 @@ pub fn run() {
             save_settings,
             start_update,
             cancel_update,
+            add_account,
+            edit_account,
+            remove_account,
+            select_account,
             sign_in,
-            sign_up,
             sign_out,
             play,
+            open_logs,
             client_status,
             install_from_disc,
+            install_from_mirror,
             cancel_install,
             driver::driver_result,
             platform_info,

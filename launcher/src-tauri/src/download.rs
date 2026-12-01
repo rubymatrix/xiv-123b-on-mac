@@ -61,18 +61,7 @@ pub async fn fetch(
     part_name.push(".part");
     let part = dest.with_file_name(part_name);
 
-    let mut attempts = 0;
-    loop {
-        match fetch_once(client, url, &part, size, cancel, &mut progress).await {
-            Ok(()) => break,
-            Err(e) if cancel.load(Ordering::Relaxed) => return Err(e),
-            Err(_) if attempts < 4 => {
-                attempts += 1;
-                tokio::time::sleep(std::time::Duration::from_secs(2 * attempts)).await;
-            }
-            Err(e) => return Err(e),
-        }
-    }
+    fetch_part(client, url, &part, size, cancel, &mut progress).await?;
 
     let got = sha256_file(part.clone()).await?;
     if !got.eq_ignore_ascii_case(sha256) {
@@ -85,6 +74,57 @@ pub async fn fetch(
     tokio::fs::rename(&part, dest)
         .await
         .map_err(|e| e.to_string())
+}
+
+/// Downloads `url` to `dest` as fetch does, without a checksum: for a file whose contents are
+/// checked afterwards by whoever uses it. A finished `dest` of the right size is kept.
+pub async fn fetch_unchecked(
+    client: &reqwest::Client,
+    url: &str,
+    dest: &Path,
+    size: u64,
+    cancel: &AtomicBool,
+    mut progress: impl FnMut(u64),
+) -> Result<(), String> {
+    if tokio::fs::metadata(dest).await.is_ok_and(|m| m.len() == size) {
+        progress(size);
+        return Ok(());
+    }
+    if let Some(dir) = dest.parent() {
+        tokio::fs::create_dir_all(dir)
+            .await
+            .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+    }
+    let mut part_name = dest.file_name().unwrap_or_default().to_os_string();
+    part_name.push(".part");
+    let part = dest.with_file_name(part_name);
+    fetch_part(client, url, &part, size, cancel, &mut progress).await?;
+    tokio::fs::rename(&part, dest)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Fills `part` to `size` bytes, resuming and retrying a few times.
+async fn fetch_part(
+    client: &reqwest::Client,
+    url: &str,
+    part: &Path,
+    size: u64,
+    cancel: &AtomicBool,
+    progress: &mut impl FnMut(u64),
+) -> Result<(), String> {
+    let mut attempts = 0;
+    loop {
+        match fetch_once(client, url, part, size, cancel, progress).await {
+            Ok(()) => return Ok(()),
+            Err(e) if cancel.load(Ordering::Relaxed) => return Err(e),
+            Err(_) if attempts < 4 => {
+                attempts += 1;
+                tokio::time::sleep(std::time::Duration::from_secs(2 * attempts)).await;
+            }
+            Err(e) => return Err(e),
+        }
+    }
 }
 
 async fn fetch_once(
@@ -115,7 +155,7 @@ async fn fetch_once(
     if !status.is_success()
         && !(have == size && status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE)
     {
-        return Err(format!("the patch server answered {status} for {url}"));
+        return Err(format!("the server answered {status} for {url}"));
     }
     if have == size && !status.is_success() {
         return Ok(());
