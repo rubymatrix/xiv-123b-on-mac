@@ -11,8 +11,9 @@ field are in decomp/docs/config_sys.md.
 ffxivgame.exe reads it once at start-up (ConfigSys_read (0x405c90), called
 from App_startup (0x402b30)) from
 "<My Documents>\\My Games\\FINAL FANTASY XIV\\config.sys". The recompiled
-client maps My Documents to ~/Library/Application Support/FFXIV1_0/Documents,
-the default --path here.
+client maps My Documents to
+~/Library/Application Support/xiv-on-anything/Documents, the default --path
+here.
 
 Examples:
     xiv_config.py --show
@@ -30,7 +31,8 @@ import sys
 import tempfile
 
 DEFAULT_PATH = os.path.expanduser(
-    "~/Library/Application Support/FFXIV1_0/Documents/My Games/FINAL FANTASY XIV/config.sys")
+    "~/Library/Application Support/xiv-on-anything/Documents/"
+    "My Games/FINAL FANTASY XIV/config.sys")
 
 MAGIC = 0x20120419          # current format (ffxivconfig.exe always writes this)
 OLD_MAGIC_A = 0x20100706    # oldest: 19 dwords, no font fields; ffxivgame converts it

@@ -19,6 +19,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include "dinput.h"
 #include "gthread.h"
@@ -28,6 +30,7 @@
 #include "thunk.h"
 #include "user32.h"
 #include "vfs.h"
+#include "xiv_paths.h"
 
 #define S_OK 0u
 #define E_FAIL 0x80004005u
@@ -97,6 +100,38 @@ static void sh_VerQueryValue(Guest *g)
 
 #define DOCUMENTS_GUEST "C:\\Users\\Player\\Documents"
 #define APPDATA_GUEST "C:\\Users\\Player\\AppData\\Roaming"
+
+/*
+ * The host folder for the game's install, sources and "My Documents":
+ * Application Support on macOS and Android, the XDG data folder elsewhere.
+ * The launcher (gamecfg.rs) uses the same rule. A folder left under the
+ * old name, FFXIV1_0, is moved here once, and a link keeps the old path
+ * working for anything that saved it.
+ */
+void xiv_data_root(char *out, size_t n)
+{
+	const char *home = getenv("HOME");
+	const char *xdg = getenv("XDG_DATA_HOME");
+	char base[1024], old[1100];
+	struct stat st;
+
+	if (!home)
+		home = ".";
+#if defined(__APPLE__) || defined(__ANDROID__)
+	snprintf(base, sizeof(base), "%s/Library/Application Support", home);
+#else
+	if (xdg && *xdg)
+		snprintf(base, sizeof(base), "%s", xdg);
+	else
+		snprintf(base, sizeof(base), "%s/.local/share", home);
+#endif
+	snprintf(out, n, "%s/xiv-on-anything", base);
+	snprintf(old, sizeof(old), "%s/FFXIV1_0", base);
+	if (lstat(old, &st) == 0 && S_ISDIR(st.st_mode) &&
+	    lstat(out, &st) != 0 && rename(old, out) == 0)
+		symlink("xiv-on-anything", old);
+	plat_mkdir(out);
+}
 
 void xiv_set_documents(const char *host_dir)
 {

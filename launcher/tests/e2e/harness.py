@@ -336,7 +336,8 @@ record = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 runs = json.load(open(record)) if os.path.exists(record) else []
 runs.append({"args": sys.argv[1:], "cwd": os.getcwd(),
              "env": {k: v for k, v in os.environ.items()
-                     if k in ("XIV_ARGS", "XIV_TICK", "XIV_LOBBY")}})
+                     if k in ("XIV_ARGS", "XIV_TICK", "XIV_LOBBY",
+                               "XIV_DOCUMENTS")}})
 json.dump(runs, open(record, "w"))
 print("fake xivboot running", flush=True)
 time.sleep(float(os.environ.get("FAKE_XIVBOOT_STAY", "0.3")))

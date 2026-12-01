@@ -31,6 +31,8 @@ src-tauri/    the Tauri app (Rust)
                 login.rs      Meteor's sign-in and sign-up pages
                 bahamut.rs    BahamutXIV's account API
                 settings.rs   settings.json: accounts, game folder, patch options
+                gamecfg.rs    the game's config.sys and config.pad (what ffxivconfig.exe edits),
+                              and the data folder (xiv-on-anything) the client shares
                 secrets.rs    saved passwords in the system keychain
                 manifest.rs   the patch server's manifest.json (patches and servers)
                 download.rs   patch downloads
@@ -76,7 +78,7 @@ For a disc image, the launcher (`src-tauri/src/disc.rs`):
 3. reads the image's ISO 9660 file system, or its UDF one (DVD images often have only UDF), into a folder (2048-byte sectors, or raw 2352-byte
    MODE1/MODE2 ones from a `.bin`) and checks it holds `ffxivsetup.exe` and `data/data1.hdr`;
 4. runs the client's `tools/xiv_install.py --disc <folder>`, as for a mounted disc, into
-   `~/Library/Application Support/FFXIV1_0/FINAL FANTASY XIV`, and points Settings there.
+   `~/Library/Application Support/xiv-on-anything/FINAL FANTASY XIV`, and points Settings there.
 
 The patches up to 1.23b and the client build then run as for any install. macOS only for now,
 like `xiv_install.py`.
@@ -116,7 +118,7 @@ below). A launcher that ran under the old `com.joshuat.xiv-launcher` moves those
 | The client: `client/source`, `client/builds/<version>`, `client/current.json`, `client/app` | launcher data | launcher data | launcher data |
 | A game installed by the launcher (`game/FINAL FANTASY XIV`) | launcher data | launcher data | launcher data |
 
-Sources the client's own `install.sh` set up (`FFXIV1_0/source`) are used where they are until the
+Sources the client's own `install.sh` set up (`xiv-on-anything/source`) are used where they are until the
 launcher has its own, and a game folder chosen in Settings stays where it is. A development build
 uses the checkout it was built from, and `XIV_SOURCE` points at any other.
 

@@ -43,7 +43,7 @@ Add these after `bash -s --`:
 | `--server <host>` | The server to play on |
 | `--account-url <url>` | The server's login page |
 | `--disc <folder>` | Where the disc is, if it isn't found by itself |
-| `--install-dir <folder>` | Where the game goes (default `~/Library/Application Support/FFXIV1_0`) |
+| `--install-dir <folder>` | Where the game goes (default `~/Library/Application Support/xiv-on-anything`) |
 | `--app-dir <folder>` | Where the app goes (default `/Applications`) |
 
 ## Something went wrong?
@@ -51,5 +51,5 @@ Add these after `bash -s --`:
 - **"needs a Mac with Apple silicon"**: this only runs on M1 or later.
 - **Disc not found**: make sure it is mounted, or pass `--disc /Volumes/<disc name>`.
 - **Patching stops**: check the server is up, then open the app again. It resumes.
-- The build log is at `~/Library/Application Support/FFXIV1_0/source/build/run.log`.
+- The build log is at `~/Library/Application Support/xiv-on-anything/source/build/run.log`.
 - Still stuck? Ask on the [Discord](https://discord.gg/4vUKPgyvEp).

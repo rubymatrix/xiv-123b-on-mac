@@ -42,6 +42,8 @@ pub struct Launch<'a> {
     pub log_dir: &'a Path,
     /// Turns on the game's network logs.
     pub verbose: bool,
+    /// The recompiled client's "My Documents", where the game settings window writes.
+    pub documents: Option<&'a Path>,
 }
 
 /// Waits until the started game has exited.
@@ -90,6 +92,9 @@ mod platform {
         let mut cmd = Command::new(&boot);
         if l.verbose {
             cmd.env("XIV_NETLOG", "1").env("XIV_WINHTTP_LOG", "1");
+        }
+        if let Some(docs) = l.documents {
+            cmd.env("XIV_DOCUMENTS", docs);
         }
         let mut child = cmd
             .arg(l.game_dir.join("ffxivgame.exe"))

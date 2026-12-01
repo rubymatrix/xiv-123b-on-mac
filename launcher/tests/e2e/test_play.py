@@ -61,6 +61,9 @@ class Plays(PlayTest):
                          [os.path.join(self.game, 'ffxivgame.exe'), self.game])
         self.assertEqual(run['env']['XIV_LOBBY'], 'lobby.test')
         self.assertEqual(run['env']['XIV_TICK'], '0x10000')
+        # the folder the Game settings window writes
+        self.assertEqual(run['env']['XIV_DOCUMENTS'],
+                         self.home.sub('documents'))
         self.assertTrue(run['env']['XIV_ARGS'].startswith('sqex0002') and
                         run['env']['XIV_ARGS'].endswith('!////'))
         self.assertEqual(os.path.realpath(run['cwd']),

@@ -37,6 +37,7 @@
 #include "plat.h"
 #include "thunk.h"
 #include "vfs.h"
+#include "xiv_paths.h"
 
 #include <SDL3/SDL.h>
 
@@ -288,22 +289,8 @@ int main(int argc, char **argv)
 	{
 		/* "My Documents": the game's settings, logs and screenshots */
 		char docs[1024];
-		const char *home = getenv("HOME");
-#if defined(__APPLE__) || defined(__ANDROID__)
-		snprintf(docs, sizeof docs,
-			 "%s/Library/Application Support/FFXIV1_0",
-			 home ? home : ".");
-#else
-		/* the XDG data folder, ~/.local/share unless set */
-		const char *xdg = getenv("XDG_DATA_HOME");
 
-		if (xdg && *xdg)
-			snprintf(docs, sizeof(docs), "%s/FFXIV1_0", xdg);
-		else
-			snprintf(docs, sizeof(docs), "%s/.local/share/FFXIV1_0",
-				 home ? home : ".");
-#endif
-		plat_mkdir(docs);
+		xiv_data_root(docs, sizeof(docs));
 		strncat(docs, "/Documents", sizeof docs - strlen(docs) - 1);
 		if (getenv("XIV_DOCUMENTS")) /* a folder of its own (tools/xiv_e2e.sh runs in one) */
 			snprintf(docs, sizeof docs, "%s",

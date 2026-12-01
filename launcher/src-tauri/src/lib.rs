@@ -4,6 +4,7 @@ pub mod deck;
 pub mod disc;
 pub mod download;
 pub mod driver;
+pub mod gamecfg;
 pub mod launch;
 pub mod logging;
 pub mod login;
@@ -656,6 +657,7 @@ async fn play_inner(app: AppHandle, state: State<'_, AppState>) -> Result<(), St
         xivboot: xivboot.as_deref(),
         log_dir: &log_dir,
         verbose: st.settings.verbose_logging,
+        documents: gamecfg::documents(None).as_deref(),
     })?;
 
     // Out of the way while the game runs; back when it quits.
@@ -802,6 +804,31 @@ async fn client_status(state: State<'_, AppState>) -> Result<client::Status, Str
 #[tauri::command]
 fn platform_info() -> deck::Platform {
     deck::platform()
+}
+
+/// The game's own Documents folder: on Windows the player's, where ffxivgame.exe keeps it.
+fn game_folder(app: &AppHandle) -> Result<PathBuf, String> {
+    gamecfg::game_folder(app.path().document_dir().ok())
+        .ok_or_else(|| "cannot find the game's settings folder".into())
+}
+
+/// The recompiled client can see only its own gamepad, so it can be picked ahead of time.
+const RECOMP: bool = !cfg!(windows);
+
+#[tauri::command]
+fn get_game_settings(app: AppHandle) -> Result<gamecfg::GameSettings, String> {
+    Ok(gamecfg::load(&game_folder(&app)?, RECOMP))
+}
+
+#[tauri::command]
+fn save_game_settings(
+    app: AppHandle,
+    config: gamecfg::GameConfig,
+) -> Result<gamecfg::GameSettings, String> {
+    let folder = game_folder(&app)?;
+    gamecfg::save(&folder, &config, RECOMP)?;
+    logging::info(format!("game settings saved in {}", folder.display()));
+    Ok(gamecfg::load(&folder, RECOMP))
 }
 
 #[tauri::command]
@@ -1220,6 +1247,8 @@ pub fn run() {
             driver::driver_result,
             platform_info,
             add_to_steam,
+            get_game_settings,
+            save_game_settings,
             launcher_update,
             install_launcher_update
         ])

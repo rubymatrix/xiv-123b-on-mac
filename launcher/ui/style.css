@@ -612,3 +612,50 @@ dialog[open]::backdrop { animation: fade-in 0.24s ease-out; }
 .toast .x:hover { color: #333; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes toast-out { to { opacity: 0; transform: translateX(24px); } }
+
+/* --- game settings (config.sys, config.pad) ----------------------------------- */
+
+#gamecfg { width: min(760px, 94vw); }
+#gamecfg select {
+  height: 42px;
+  font: 15px var(--sans);
+  color: var(--ink);
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M0 0h10L5 6z' fill='%234b4b4b'/%3E%3C/svg%3E") no-repeat right 12px center / 9px 5px;
+  border: 1px solid var(--field-line);
+  border-radius: 2px;
+  padding: 0 30px 0 12px;
+  appearance: none;
+  -webkit-appearance: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  outline: none;
+  min-width: 0;
+}
+#gamecfg select:focus { border-color: #b8a26a; box-shadow: 0 0 0 3px rgba(184, 162, 106, 0.2); }
+#gamecfg select:disabled, #gamecfg input:disabled { opacity: 0.55; }
+.tabs { flex: none; display: flex; gap: 2px; margin: 0 22px; border-bottom: 1px solid var(--line); }
+.tabs button {
+  font: 700 12px var(--sans);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 12px 12px 10px;
+  cursor: pointer;
+}
+.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--red); }
+.g-body { overflow-y: auto; height: min(470px, 62vh); padding-top: 16px; }
+.g-tab { display: flex; flex-direction: column; gap: 12px; }
+.g-note { margin: 0; font-size: 13px; color: var(--ink-2); }
+.g-pad-bg { align-self: end; height: 42px; }
+.g-pad-acts { display: flex; gap: 8px; }
+.g-pad-acts button { height: 34px; }
+.g-pad { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 22px; }
+.g-pad-group { display: flex; flex-direction: column; gap: 6px; }
+.g-pad-group:last-child { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 22px; }
+.g-pad-group:last-child h4 { grid-column: 1 / -1; }
+.g-pad-group h4 { margin: 0 0 2px; font: 700 11px var(--sans); letter-spacing: 0.18em; text-transform: uppercase; color: #9a9a9a; }
+label.g-pad-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; font-weight: 600; }
+label.g-pad-row select { width: 190px; height: 34px !important; font-size: 13px !important; }
+#g-status { margin-right: auto; }

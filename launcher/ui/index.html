@@ -225,6 +225,7 @@
         <label id="xivboot-row"><span>Recompiled client <small>(xivboot or its .app; empty: the launcher builds it)</small></span>
           <span class="pick"><input id="s-xivboot" spellcheck="false"><button type="button" class="ghost" data-pick="s-xivboot">Browse…</button></span>
         </label>
+        <span class="pick"><button type="button" class="ghost" id="open-gamecfg">Display, graphics, sound and gamepad…</button></span>
 
         <h3>Updates</h3>
         <label><span>Patch download folder <small>(empty: the launcher's cache)</small></span>
@@ -241,6 +242,166 @@
         <p id="settings-error" class="error" role="alert"></p>
         <button value="cancel" class="ghost" formnovalidate>Cancel</button>
         <button id="s-save" value="save" class="cta small-cta">SAVE</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- What ffxivconfig.exe edits: config.sys and config.pad, read when the game starts -->
+  <dialog id="gamecfg">
+    <form method="dialog" id="gamecfg-form" class="dlg-shell">
+      <header class="dlg-head">
+        <h2>Game settings</h2>
+        <button value="cancel" class="icon close" formnovalidate aria-label="Close">&times;</button>
+      </header>
+      <nav class="tabs" role="tablist" id="g-tabs">
+        <button type="button" role="tab" data-tab="video" aria-selected="true">Video</button>
+        <button type="button" role="tab" data-tab="graphics">Graphics</button>
+        <button type="button" role="tab" data-tab="sound">Sound</button>
+        <button type="button" role="tab" data-tab="font">Font</button>
+        <button type="button" role="tab" data-tab="network">Network</button>
+        <button type="button" role="tab" data-tab="gamepad">Gamepad</button>
+      </nav>
+
+      <div class="dlg-body g-body">
+        <section class="g-tab" data-tab="video">
+          <label>Display Mode
+            <select data-key="fullscreen" data-type="bool">
+              <option value="0">Windowed</option>
+              <option value="1">Full Screen</option>
+            </select>
+          </label>
+          <label>Window Size
+            <select id="g-size"></select>
+          </label>
+          <div class="row" id="g-custom-size" hidden>
+            <label>Width<input type="number" min="1024" max="16384" data-key="width" data-type="int"></label>
+            <label>Height<input type="number" min="720" max="16384" data-key="height" data-type="int"></label>
+          </div>
+          <label>Devices <small>(display adapter number, 0 is the main one)</small>
+            <input type="number" min="0" max="15" data-key="adapter" data-type="int">
+          </label>
+          <label>Multisampling <small id="g-msaa-note"></small>
+            <select data-key="msaa" data-type="int">
+              <option value="0">None</option>
+              <option value="2">2x Sampling</option>
+              <option value="4">4x Sampling</option>
+              <option value="8">8x Sampling</option>
+            </select>
+          </label>
+        </section>
+
+        <section class="g-tab" data-tab="graphics" hidden>
+          <div class="row">
+            <label>General Drawing Quality
+              <select data-key="general_quality" data-type="int">
+                <option value="0">1 (Lowest)</option><option value="1">2</option><option value="2">3</option>
+                <option value="3">4</option><option value="4">5</option><option value="5">6</option>
+                <option value="6">7</option><option value="7">8 (Standard)</option><option value="8">9</option>
+                <option value="9">10 (Highest)</option>
+              </select>
+            </label>
+            <label>Background Drawing Quality
+              <select data-key="background_quality" data-type="int">
+                <option value="0">1 (Low)</option><option value="1">2</option><option value="2">3 (Standard)</option>
+                <option value="3">4</option><option value="4">5 (High)</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <label>Shadow Detail
+              <select data-key="shadow" data-type="int">
+                <option value="0">Lowest</option><option value="1">Low</option><option value="2">Standard</option>
+                <option value="3">High</option><option value="4">Highest</option>
+              </select>
+            </label>
+            <label>Frame Rate Limit
+              <select data-key="fps_limit" data-type="int">
+                <option value="0">60</option><option value="1">30</option><option value="2">20</option>
+                <option value="3">15</option><option value="4">10</option>
+              </select>
+            </label>
+          </div>
+          <div class="row">
+            <label>Texture Quality
+              <select data-key="texture_quality" data-type="int">
+                <option value="0">High</option><option value="1">Standard</option><option value="2">Low</option>
+              </select>
+            </label>
+            <label>Texture Filtering
+              <select data-key="texture_filter" data-type="int">
+                <option value="0">Highest</option><option value="1">High</option>
+                <option value="2">Standard</option><option value="3">Low</option>
+              </select>
+            </label>
+          </div>
+          <label class="check"><input type="checkbox" data-key="ambient_occlusion"> Ambient Occlusion</label>
+          <label class="check"><input type="checkbox" data-key="depth_of_field"> Depth of Field</label>
+          <label class="check"><input type="checkbox" data-key="disable_cutscene_effects"> Disable cutscene effects</label>
+          <label class="check"><input type="checkbox" data-key="hardware_cursor"> Enable hardware mouse cursor</label>
+          <label><span>Screenshot Directory <small>(empty: screenshots beside the settings)</small></span>
+            <input data-key="screenshot_dir" spellcheck="false" maxlength="261">
+          </label>
+        </section>
+
+        <section class="g-tab" data-tab="sound" hidden>
+          <label class="check"><input type="checkbox" data-key="disable_sound"> Disable Sound Device</label>
+          <label class="check"><input type="checkbox" data-key="sound_in_background"> Play sound when application is in background</label>
+          <p class="g-note">Volumes are set in the game (Config menu) and saved per character.</p>
+        </section>
+
+        <section class="g-tab" data-tab="font" hidden>
+          <p class="g-note" id="g-font-note"></p>
+          <label class="check"><input type="checkbox" data-key="use_system_font"> Use Windows system font</label>
+          <label>Font<input data-key="font_name" spellcheck="false" maxlength="31"></label>
+          <div class="row">
+            <label>Quality
+              <select data-key="font_quality" data-type="int">
+                <option value="0">0</option><option value="1">1</option><option value="2">2</option>
+                <option value="3">3</option><option value="4">4</option><option value="5">5</option>
+              </select>
+            </label>
+            <label>Thickness
+              <select data-key="font_thickness" data-type="int">
+                <option value="0">Fine</option><option value="1">Normal</option>
+                <option value="2">Thick</option><option value="3">Thickest</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <section class="g-tab" data-tab="network" hidden>
+          <label>UPnP Port Mapping
+            <select data-key="upnp" data-type="int">
+              <option value="0">Automatic</option><option value="1">Use</option><option value="2">Do not use</option>
+            </select>
+          </label>
+          <label>Port (55296 - 55551)
+            <input type="number" min="55296" max="55551" data-key="port" data-type="int">
+          </label>
+        </section>
+
+        <section class="g-tab" data-tab="gamepad" hidden>
+          <p class="g-note" id="g-pad-note"></p>
+          <div class="row">
+            <label>Stick dead zone
+              <input type="number" min="0" max="100" data-key="pad.dead_zone" data-type="int">
+            </label>
+            <label class="check g-pad-bg"><input type="checkbox" data-key="pad.background"> Enable gamepad when application is in background</label>
+          </div>
+          <div class="g-pad-acts">
+            <button type="button" class="ghost small" id="g-pad-xinput">XInput Compliant Gamepad</button>
+            <button type="button" class="ghost small" id="g-pad-clear">Clear Settings</button>
+          </div>
+          <div class="g-pad" id="g-pad"></div>
+        </section>
+      </div>
+
+      <footer class="dlg-foot">
+        <p id="gamecfg-error" class="error" role="alert"></p>
+        <span id="g-status" class="g-note"></span>
+        <button type="button" class="ghost" id="g-defaults">Default</button>
+        <button value="cancel" class="ghost" formnovalidate>Cancel</button>
+        <button id="g-save" value="save" class="cta small-cta">SAVE</button>
       </footer>
     </form>
   </dialog>

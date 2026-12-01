@@ -856,6 +856,217 @@ $('s-save').addEventListener('click', async (ev) => {
   }
 });
 
+// --- game settings: what ffxivconfig.exe edits ----------------------------
+
+// Common window sizes; the display's own size and the saved one are added.
+const WINDOW_SIZES = [
+  [1024, 768], [1152, 864], [1280, 720], [1280, 768], [1280, 800], [1280, 960],
+  [1280, 1024], [1360, 768], [1366, 768], [1440, 900], [1600, 900], [1600, 1200],
+  [1680, 1050], [1920, 1080], [1920, 1200], [2048, 1152], [2560, 1080], [2560, 1440],
+  [2560, 1600], [3440, 1440], [3840, 1600], [3840, 2160],
+];
+
+// The game's 24 pad functions, in its own order. The names are ffxivconfig's.
+const PAD_GROUPS = [
+  ['Target/Menu Navigation', ['Up', 'Down', 'Left', 'Right']],
+  ['Movement', ['Forward', 'Back', 'Left', 'Right']],
+  ['Camera', ['Up', 'Down', 'Left', 'Right']],
+  ['Other', ['Micro Menu', 'Cancel', 'Select/Confirm', 'Main Menu', 'Auto-run',
+    'Open Macros (Ctrl)', 'Target Lock', 'Passive/Active Mode', 'Open Macros (Alt)',
+    'Change View', 'Display Map', 'View Status Effects']],
+];
+const XINPUT_PRESET = [0x22, 0x23, 0x20, 0x21, 0x26, 0x27, 0x24, 0x25, 0x2a, 0x2b, 0x28, 0x29,
+  0x09, 0x07, 0x06, 0x08, 0x04, 0x2d, 0x02, 0x05, 0x2f, 0x03, 0x00, 0x01];
+
+// Pad inputs as the game numbers an XInput pad: buttons, then a -/+ pair per axis.
+const PAD_INPUTS = (() => {
+  const list = [[-1, '(none)']];
+  ['Start', 'Back', 'Left Stick (press)', 'Right Stick (press)', 'LB', 'RB', 'A', 'B', 'X', 'Y']
+    .forEach((n, i) => list.push([i, n]));
+  [['D-pad', 'Left', 'Right'], ['D-pad', 'Up', 'Down'], ['Left Stick', 'Left', 'Right'],
+    ['Left Stick', 'Up', 'Down'], ['Right Stick', 'Left', 'Right'], ['Right Stick', 'Up', 'Down']]
+    .forEach(([what, minus, plus], i) => {
+      list.push([32 + 2 * i, `${what} ${minus}`], [33 + 2 * i, `${what} ${plus}`]);
+    });
+  list.push([45, 'LT'], [47, 'RT']);
+  return list;
+})();
+
+let gameCfg = null;
+
+function cfgGet(cfg, key) {
+  return key.split('.').reduce((o, k) => o[k], cfg);
+}
+function cfgSet(cfg, key, value) {
+  const keys = key.split('.');
+  const last = keys.pop();
+  keys.reduce((o, k) => o[k], cfg)[last] = value;
+}
+
+function fillSizes(cfg) {
+  const sizes = WINDOW_SIZES.map((s) => s.join('x'));
+  const screen = `${window.screen.width}x${window.screen.height}`;
+  const current = `${cfg.width}x${cfg.height}`;
+  for (const s of [screen, current]) if (!sizes.includes(s)) sizes.push(s);
+  sizes.sort((a, b) => {
+    const [aw, ah] = a.split('x').map(Number);
+    const [bw, bh] = b.split('x').map(Number);
+    return aw - bw || ah - bh;
+  });
+  const sel = $('g-size');
+  sel.replaceChildren();
+  for (const s of sizes) {
+    sel.append(new Option(s.replace('x', ' × ') + (s === screen ? '  (this display)' : ''), s));
+  }
+  sel.append(new Option('Other…', 'other'));
+  sel.value = current;
+  $('g-custom-size').hidden = true;
+}
+$('g-size').addEventListener('change', () => {
+  const v = $('g-size').value;
+  $('g-custom-size').hidden = v !== 'other';
+  if (v === 'other') return;
+  const [w, h] = v.split('x');
+  document.querySelector('#gamecfg [data-key="width"]').value = w;
+  document.querySelector('#gamecfg [data-key="height"]').value = h;
+});
+
+function fillPad(map) {
+  const host = $('g-pad');
+  host.replaceChildren();
+  let slot = 0;
+  for (const [group, names] of PAD_GROUPS) {
+    const box = document.createElement('div');
+    box.className = 'g-pad-group';
+    const h = document.createElement('h4');
+    h.textContent = group;
+    box.append(h);
+    for (const name of names) {
+      const label = document.createElement('label');
+      label.className = 'g-pad-row';
+      const span = document.createElement('span');
+      span.textContent = name;
+      const sel = document.createElement('select');
+      sel.dataset.slot = slot;
+      for (const [v, n] of PAD_INPUTS) sel.append(new Option(n, v));
+      const known = PAD_INPUTS.some(([v]) => v === map[slot]);
+      if (!known) sel.append(new Option(`Input ${map[slot]}`, map[slot]));
+      sel.value = String(map[slot]);
+      label.append(span, sel);
+      box.append(label);
+      slot++;
+    }
+    host.append(box);
+  }
+}
+
+function showGameCfg(gs) {
+  const cfg = gs.config;
+  for (const el of document.querySelectorAll('#gamecfg [data-key]')) {
+    const v = cfgGet(cfg, el.dataset.key);
+    if (el.type === 'checkbox') el.checked = !!v;
+    else if (el.dataset.type === 'bool') el.value = v ? '1' : '0';
+    else el.value = String(v);
+  }
+  fillSizes(cfg);
+  fillPad(cfg.pad.map);
+  const msaa = document.querySelector('#gamecfg [data-key="msaa"]');
+  msaa.disabled = gs.recomp;
+  $('g-msaa-note').textContent = gs.recomp ? '(not in this client yet)' : '';
+  $('g-font-note').textContent = gs.recomp ?
+    'This client draws the game’s own font. Windows fonts are used only by ffxivgame.exe on Windows.' :
+    'Warning: Windows system fonts may show some in-game text wrongly.';
+  for (const el of document.querySelectorAll('[data-tab="font"] input, [data-tab="font"] select')) {
+    el.disabled = gs.recomp;
+  }
+  $('g-pad-note').textContent = gs.config.pad.has_device ?
+    'Which pad input drives each of the game’s functions.' :
+    'No gamepad is chosen yet. Pick the device in ffxivconfig.exe once; the buttons can be set here.';
+  $('gamecfg-error').textContent = '';
+  $('g-status').textContent = gs.exists ? 'Read when the game starts.' : 'Not saved yet: the defaults.';
+  $('g-status').title = gs.folder;
+}
+
+function readGameCfg() {
+  const cfg = structuredClone(gameCfg.config);
+  for (const el of document.querySelectorAll('#gamecfg [data-key]')) {
+    let v;
+    if (el.type === 'checkbox') v = el.checked;
+    else if (el.dataset.type === 'bool') v = el.value === '1';
+    else if (el.dataset.type === 'int') v = Number(el.value);
+    else v = el.value;
+    if (el.dataset.type === 'int' && !Number.isInteger(v)) {
+      throw new Error(`${el.closest('label').firstChild.textContent.trim()}: enter a whole number`);
+    }
+    cfgSet(cfg, el.dataset.key, v);
+  }
+  cfg.pad.map = [...document.querySelectorAll('#g-pad select')]
+    .sort((a, b) => a.dataset.slot - b.dataset.slot)
+    .map((s) => Number(s.value));
+  return cfg;
+}
+
+function showTab(name) {
+  for (const b of document.querySelectorAll('#g-tabs [data-tab]')) {
+    b.setAttribute('aria-selected', String(b.dataset.tab === name));
+  }
+  for (const t of document.querySelectorAll('.g-tab')) t.hidden = t.dataset.tab !== name;
+}
+for (const b of document.querySelectorAll('#g-tabs [data-tab]')) {
+  b.addEventListener('click', () => showTab(b.dataset.tab));
+}
+
+async function openGameCfg() {
+  try {
+    gameCfg = await invoke('get_game_settings');
+  } catch (e) {
+    toast(e);
+    return;
+  }
+  // No file yet: start from a window that fits this display, as the client's first start does.
+  if (!gameCfg.exists) {
+    let w = Math.floor((window.screen.availWidth * 9) / 10);
+    const h = Math.floor((window.screen.availHeight * 9) / 10);
+    if (w * 9 > h * 16) w = Math.floor((h * 16) / 9);
+    w &= ~7;
+    if (w >= 1024) Object.assign(gameCfg.config, { width: w, height: Math.floor((w * 9) / 16) });
+  }
+  showGameCfg(gameCfg);
+  showTab('video');
+  $('gamecfg').showModal();
+}
+$('open-gamecfg').addEventListener('click', openGameCfg);
+
+$('g-pad-xinput').addEventListener('click', () => fillPad(XINPUT_PRESET));
+$('g-pad-clear').addEventListener('click', () => fillPad(XINPUT_PRESET.map(() => -1)));
+$('g-defaults').addEventListener('click', async () => {
+  if (!(await ask('Reset all settings to default?'))) return;
+  const pad = gameCfg.config.pad;
+  const defaults = {
+    ...gameCfg.config,
+    upnp: 0, port: 55296, adapter: 0, fullscreen: false, width: 1280, height: 720,
+    general_quality: 7, background_quality: 4, msaa: 0, shadow: 2, ambient_occlusion: false,
+    depth_of_field: false, disable_cutscene_effects: false, texture_quality: 0,
+    texture_filter: 0, fps_limit: 0, disable_sound: false, sound_in_background: false,
+    hardware_cursor: true, use_system_font: false, font_name: 'MS UI Gothic', font_quality: 2,
+    font_thickness: 1, screenshot_dir: '',
+    pad: { ...pad, background: false, dead_zone: 2, map: XINPUT_PRESET },
+  };
+  showGameCfg({ ...gameCfg, exists: true, config: defaults });
+});
+
+$('g-save').addEventListener('click', async (ev) => {
+  ev.preventDefault();
+  $('gamecfg-error').textContent = '';
+  try {
+    gameCfg = await invoke('save_game_settings', { config: readGameCfg() });
+    $('gamecfg').close();
+    toast('Game settings saved. They apply the next time the game starts.', 'ok');
+  } catch (e) {
+    $('gamecfg-error').textContent = String(e.message || e);
+  }
+});
+
 // --- toasts -----------------------------------------------------------------
 
 const TOAST_ICONS = {

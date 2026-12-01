@@ -14,7 +14,7 @@
 //!   app/                 the app xiv_install.py makes
 //! A build is copied into builds/ only once it finished, so a failed or stopped build leaves the
 //! last good client in place. Older builds are removed then. Sources the client's own install.sh
-//! set up (`FFXIV1_0/source`) are used where they are, until the launcher has its own.
+//! set up (`xiv-on-anything/source`) are used where they are, until the launcher has its own.
 //!
 //! A build, on macOS:
 //!   1. the sources: cloned into the source folder, or moved to main's newest commit;
@@ -69,26 +69,9 @@ pub fn client_root() -> Option<PathBuf> {
     ROOT.get().cloned()
 }
 
-fn home() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(PathBuf::from)
-}
-
-/// The sources the client's install.sh sets up, per platform.
+/// The sources the client's install.sh sets up.
 fn shared_dir() -> Option<PathBuf> {
-    if cfg!(target_os = "macos") {
-        Some(home()?.join("Library/Application Support/FFXIV1_0/source"))
-    } else if cfg!(windows) {
-        Some(
-            PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
-                .join("FFXIV1_0")
-                .join("source"),
-        )
-    } else {
-        let data = std::env::var_os("XDG_DATA_HOME")
-            .map(PathBuf::from)
-            .or_else(|| Some(home()?.join(".local/share")))?;
-        Some(data.join("FFXIV1_0").join("source"))
-    }
+    Some(crate::gamecfg::data_root()?.join("source"))
 }
 
 /// `XIV_SOURCE` first, then (in a development build) the checkout the launcher was built from, then

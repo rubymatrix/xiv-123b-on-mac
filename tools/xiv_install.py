@@ -9,7 +9,7 @@
    the disc's setup would: the launcher programs at the top, client\\ and
    data\\ beneath. The InstallShield cabinets are read natively with the
    vendored libunshield; none of the disc's code runs. Default folder:
-   ~/Library/Application Support/FFXIV1_0/FINAL FANTASY XIV. A second run
+   ~/Library/Application Support/xiv-on-anything/FINAL FANTASY XIV. A second run
    resumes.
 3. Translates and compiles the launcher programs it finds there
    (ffxivboot, ffxivupdater), each with the address map for its build. The
@@ -50,7 +50,8 @@ sys.path.insert(0, HERE)
 import build_posix  # noqa: E402
 import thirdparty  # noqa: E402
 
-DEFAULT_INSTALL = os.path.expanduser('~/Library/Application Support/FFXIV1_0/FINAL FANTASY XIV')
+DATA_ROOT = os.path.expanduser('~/Library/Application Support/xiv-on-anything')
+DEFAULT_INSTALL = os.path.join(DATA_ROOT, 'FINAL FANTASY XIV')
 UNPACK = os.path.join(ROOT, 'build', 'bin', 'xiv_unpack')
 VENV = os.path.join(ROOT, '.venv')
 PACKAGES = ['capstone>=5,<6', 'pefile>=2023', 'pycryptodome>=3.20']
@@ -136,7 +137,7 @@ APP_PLIST = {
 def fetch_cert(server):
     """the server's patch signing certificate, from meteor-web's patch port, kept beside the install"""
     import urllib.request
-    out = os.path.expanduser('~/Library/Application Support/FFXIV1_0/patch_cert.der')
+    out = os.path.join(DATA_ROOT, 'patch_cert.der')
     try:
         with urllib.request.urlopen('http://%s:54996/patch/cert' % server, timeout=15) as r:
             data = r.read()

@@ -63,7 +63,7 @@ Sign in and start the game:
 .venv/bin/python tools/xiv_login.py --meteor --server http://<host>:54993 --lobby <host> --user NAME --game "/path/to/FINAL FANTASY XIV"
 ```
 
-The game's settings, logs and screenshots go in `~/.local/share/FFXIV1_0/Documents`
+The game's settings, logs and screenshots go in `~/.local/share/xiv-on-anything/Documents`
 (`$XDG_DATA_HOME` if set). Vulkan's shader cache goes in `~/.local/share/ffxiv/vulkan`.
 
 ## Build in a container
