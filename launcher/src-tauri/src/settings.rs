@@ -33,6 +33,8 @@ pub struct Settings {
     pub verbose_logging: bool,
     /// macOS: the recompiled client, `xivboot` or the .app holding it.
     pub xivboot: Option<PathBuf>,
+    /// The client's graphics back end (`client::RENDERERS`); this platform's default when unset.
+    pub renderer: Option<String>,
     /// Servers the player added, offered when adding an account beside the patch server's and the
     /// built-in ones. A server on this computer is found from its address (Another server).
     pub servers: Vec<Server>,
@@ -54,6 +56,7 @@ impl Default for Settings {
             keep_patches: false,
             verbose_logging: false,
             xivboot: None,
+            renderer: None,
             servers: Vec::new(),
             accounts: Vec::new(),
             selected: None,

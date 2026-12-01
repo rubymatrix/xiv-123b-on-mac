@@ -872,6 +872,7 @@ async function openSettings() {
   $('s-keep').checked = !!s.keep_patches;
   $('s-xivboot').value = s.xivboot || '';
   $('s-verbose').checked = !!s.verbose_logging;
+  await fillRenderers(s.renderer);
   $('settings-error').textContent = '';
   const game = await loadGameCfg();
   for (const b of document.querySelectorAll('#g-tabs [data-tab]')) {
@@ -882,6 +883,23 @@ async function openSettings() {
   document.activeElement?.blur();
 }
 $('open-settings').addEventListener('click', openSettings);
+
+// The graphics back ends this platform offers; one it can't build here is shown, greyed out,
+// with what it needs.
+let renderers = null;
+async function fillRenderers(chosen) {
+  renderers ??= await invoke('renderers').catch(() => ({ list: [], default: null }));
+  const sel = $('s-renderer');
+  sel.replaceChildren(...renderers.list.map((r) => {
+    const o = new Option(r.note ? `${r.name}: ${r.note}` : r.name, r.id);
+    o.disabled = !r.available;
+    return o;
+  }));
+  const usable = renderers.list.find((r) => r.available && r.id === chosen);
+  sel.value = usable ? chosen : renderers.default;
+}
+// Not one of config.sys's settings: keep it from marking the game's settings changed.
+for (const ev of ['input', 'change']) $('s-renderer').addEventListener(ev, (e) => e.stopPropagation());
 $('fr-settings').addEventListener('click', (ev) => {
   ev.preventDefault();
   openSettings();
@@ -904,6 +922,7 @@ $('s-save').addEventListener('click', async (ev) => {
     keep_patches: $('s-keep').checked,
     xivboot: opt($('s-xivboot').value),
     verbose_logging: $('s-verbose').checked,
+    renderer: $('s-renderer').value && $('s-renderer').value !== renderers?.default ? $('s-renderer').value : null,
   };
   $('settings-error').textContent = $('gamecfg-error').textContent = '';
   const gameChanged = gameDirty;

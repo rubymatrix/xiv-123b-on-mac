@@ -182,6 +182,90 @@ pub fn xivboot(src: &Source) -> PathBuf {
     src.dir.join("build").join(boot_name())
 }
 
+/// A graphics back end the client can be built with (build_posix.py's XIV_GFX).
+#[derive(Serialize, Clone, Debug)]
+pub struct Renderer {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// it can be built here now
+    pub available: bool,
+    /// why not, or what it needs
+    pub note: Option<String>,
+}
+
+/// The back end a build uses when Settings names none.
+pub fn default_renderer() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "metal"
+    } else {
+        "vulkan"
+    }
+}
+
+/// The back ends offered on this platform. Vulkan on the Mac runs on MoltenVK, which with the
+/// Vulkan loader and glslang comes from Homebrew.
+pub fn renderers() -> Vec<Renderer> {
+    let r = |id, name, available: bool, note: Option<&str>| Renderer {
+        id,
+        name,
+        available,
+        note: note.map(str::to_string),
+    };
+    if cfg!(target_os = "macos") {
+        let vulkan = moltenvk_ready();
+        vec![
+            r("metal", "Metal", true, None),
+            r(
+                "vulkan",
+                "Vulkan (MoltenVK)",
+                vulkan,
+                (!vulkan).then_some(
+                    "needs Homebrew's MoltenVK: brew install molten-vk vulkan-loader glslang",
+                ),
+            ),
+            r("gl", "OpenGL", true, None),
+        ]
+    } else if cfg!(windows) {
+        vec![
+            r("vulkan", "Vulkan", true, None),
+            r("gl", "OpenGL", true, None),
+            r("d3d12", "Direct3D 12", false, Some("not in the client yet")),
+        ]
+    } else {
+        vec![
+            r("vulkan", "Vulkan", true, None),
+            r("gl", "OpenGL", true, None),
+        ]
+    }
+}
+
+fn moltenvk_ready() -> bool {
+    ["/opt/homebrew/lib", "/usr/local/lib"].iter().any(|d| {
+        let d = Path::new(d);
+        d.join("libvulkan.dylib").is_file()
+            && d.join("libMoltenVK.dylib").is_file()
+            && (d.join("libglslang.dylib").is_file() || d.join("libglslang.a").is_file())
+    })
+}
+
+/// The renderer a build should use: the one chosen, when this platform can build it.
+pub fn renderer(chosen: Option<&str>) -> &'static str {
+    renderers()
+        .into_iter()
+        .find(|r| r.available && Some(r.id) == chosen)
+        .map_or(default_renderer(), |r| r.id)
+}
+
+/// A built client's name: its version, and its renderer when that is not the default
+/// ("1.4.0+gl"). A different renderer is a different build.
+pub fn build_key(version: &str, renderer: &str) -> String {
+    if renderer == default_renderer() {
+        version.to_string()
+    } else {
+        format!("{version}+{renderer}")
+    }
+}
+
 fn stamp_path(src: &Source) -> PathBuf {
     src.dir.join("build").join("runtime.json")
 }
@@ -267,7 +351,7 @@ pub fn buildable() -> bool {
 /// The built client against the wanted one. The wanted version is main's runtime.json for the
 /// launcher's own sources (their own copy when GitHub cannot be reached), the checkout's for a
 /// developer's.
-pub fn status(src: &Source, main: Option<Manifest>) -> Status {
+pub fn status(src: &Source, main: Option<Manifest>, renderer: &str) -> Status {
     let local = || read_manifest(&src.dir.join("runtime.json"));
     let wanted = if src.owned {
         main.or_else(local)
@@ -288,7 +372,7 @@ pub fn status(src: &Source, main: Option<Manifest>) -> Status {
             numbers(min).is_some_and(|min| ours.is_some_and(|ours| ours < min))
         });
     let current = wanted.as_ref().map_or(built.is_some(), |m| {
-        built.as_deref() == Some(m.version.as_str())
+        built.as_deref() == Some(build_key(&m.version, renderer).as_str())
     });
     Status {
         source: src.dir.display().to_string(),
@@ -455,6 +539,8 @@ pub struct BuildArgs<'a> {
     pub server_host: &'a str,
     /// where xiv_install.py's app goes (kept out of /Applications: the launcher is the way in)
     pub app_dir: &'a Path,
+    /// the graphics back end (`renderer`)
+    pub renderer: &'a str,
 }
 
 /// Builds xivboot and stamps it. Blocks for as long as the build takes (minutes).
@@ -517,6 +603,7 @@ pub fn build(src: &Source, a: &BuildArgs, report: &mut dyn FnMut(Progress)) -> R
         .arg("--login-host")
         .arg(a.server_host)
         .env("XIV_PROGRESS", "1")
+        .env("XIV_GFX", a.renderer)
         .current_dir(&src.dir);
     run_streamed(boot, &mut |line| {
         // XIV_PROGRESS: "@progress <phase> <done> <total>"
@@ -546,11 +633,13 @@ pub fn build(src: &Source, a: &BuildArgs, report: &mut dyn FnMut(Progress)) -> R
         label: "Finishing".into(),
         ..Default::default()
     });
-    if read_manifest(&stamp_path(src)).map(|m| m.version) != Some(wanted.version.clone()) {
-        std::fs::copy(src.dir.join("runtime.json"), stamp_path(src)).map_err(|e| e.to_string())?;
+    let key = build_key(&wanted.version, a.renderer);
+    if read_manifest(&stamp_path(src)).map(|m| m.version) != Some(key.clone()) {
+        let stamp = serde_json::json!({ "version": key }).to_string();
+        std::fs::write(stamp_path(src), stamp).map_err(|e| e.to_string())?;
     }
     if let Some(root) = &src.client {
-        publish(src, root, &wanted.version)?;
+        publish(src, root, &key)?;
     }
     Ok(())
 }
@@ -629,6 +718,7 @@ mod tests {
             owned: true,
             client: None,
         };
+        let d = default_renderer();
         let main = |v: &str, min: &str| {
             Some(Manifest {
                 version: v.into(),
@@ -637,18 +727,34 @@ mod tests {
         };
 
         // nothing built
-        assert!(!status(&src, main("0.1.0", "0.0.1")).ready);
+        assert!(!status(&src, main("0.1.0", "0.0.1"), d).ready);
 
         std::fs::write(xivboot(&src), "").unwrap();
         std::fs::write(stamp_path(&src), r#"{"version":"0.1.0"}"#).unwrap();
-        let s = status(&src, main("0.1.0", "0.0.1"));
+        let s = status(&src, main("0.1.0", "0.0.1"), d);
         assert!(s.ready && !s.launcher_too_old);
 
         // main moved on: rebuild
-        assert!(!status(&src, main("0.1.1", "0.0.1")).ready);
+        assert!(!status(&src, main("0.1.1", "0.0.1"), d).ready);
         // and needs a newer launcher than any
-        assert!(status(&src, main("0.1.1", "999.0.0")).launcher_too_old);
+        assert!(status(&src, main("0.1.1", "999.0.0"), d).launcher_too_old);
+        // another renderer is another build
+        assert!(!status(&src, main("0.1.0", "0.0.1"), "gl").ready);
+        std::fs::write(stamp_path(&src), r#"{"version":"0.1.0+gl"}"#).unwrap();
+        assert!(status(&src, main("0.1.0", "0.0.1"), "gl").ready);
+        assert!(!status(&src, main("0.1.0", "0.0.1"), d).ready);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn renderer_falls_back_to_the_default() {
+        assert_eq!(renderer(None), default_renderer());
+        assert_eq!(renderer(Some("gl")), "gl");
+        assert_eq!(renderer(Some("d3d12")), default_renderer());
+        assert_eq!(renderer(Some("nonsense")), default_renderer());
+        assert_eq!(build_key("1.4.0", default_renderer()), "1.4.0");
+        assert_eq!(build_key("1.4.0", "gl"), "1.4.0+gl");
+        assert_eq!(numbers(&build_key("1.4.0", "gl")), numbers("1.4.0"));
     }
 
     #[test]

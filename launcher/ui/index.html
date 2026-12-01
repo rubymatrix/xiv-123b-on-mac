@@ -312,6 +312,10 @@
 
           <section class="g-tab" data-tab="graphics" hidden>
             <h3>Graphics</h3>
+            <!-- The launcher's own setting, not config.sys: the client is built for one back end -->
+            <label><span>Renderer <small>(a change rebuilds the client before the next Play: a few minutes)</small></span>
+              <select id="s-renderer"></select>
+            </label>
             <div class="row">
               <label>General Drawing Quality
                 <select data-key="general_quality" data-type="int">

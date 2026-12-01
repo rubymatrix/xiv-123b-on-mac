@@ -728,7 +728,8 @@ async fn ensure_client(
 ) -> Result<PathBuf, String> {
     let _held = BUILD_LOCK.lock().await;
     let src = client::source();
-    let st = client::status(&src, client::fetch_manifest(&state.client).await);
+    let renderer = client::renderer(state.settings.lock().unwrap().renderer.as_deref());
+    let st = client::status(&src, client::fetch_manifest(&state.client).await, renderer);
     if st.launcher_too_old {
         return Err("This client needs a newer launcher: update the launcher first.".into());
     }
@@ -749,6 +750,7 @@ async fn ensure_client(
                 game_dir: &game_dir,
                 server_host: &host,
                 app_dir: &app_dir,
+                renderer,
             };
             client::build(&src, &args, &mut |p| {
                 let _ = app2.emit("client-progress", p);
@@ -866,10 +868,21 @@ fn cancel_install() {
 
 #[tauri::command]
 async fn client_status(state: State<'_, AppState>) -> Result<client::Status, String> {
+    let renderer = client::renderer(state.settings.lock().unwrap().renderer.as_deref());
     Ok(client::status(
         &client::source(),
         client::fetch_manifest(&state.client).await,
+        renderer,
     ))
+}
+
+/// The graphics back ends Settings offers on this platform, and the one used when none is chosen.
+#[tauri::command]
+fn renderers() -> serde_json::Value {
+    serde_json::json!({
+        "list": client::renderers(),
+        "default": client::default_renderer(),
+    })
 }
 
 #[tauri::command]
@@ -1319,6 +1332,7 @@ pub fn run() {
             open_logs,
             find_server,
             client_status,
+            renderers,
             install_from_disc,
             install_from_mirror,
             cancel_install,
