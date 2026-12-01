@@ -40,7 +40,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       release: ${{ steps.v.outputs.release }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - id: v
         name: Version
         env:
@@ -107,15 +107,16 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Update signing
         run: |
-          # without the key (a test build) Tauri makes no update files and nothing is signed
+          # without the key (a test build) Tauri makes no update files and nothing is signed. Not
+          # named SIGN: linuxdeploy's AppImage plugin takes that as a request for a GPG signature.
           if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-            echo "SIGN=1" >> "$GITHUB_ENV"
+            echo "UPDATER_SIGN=1" >> "$GITHUB_ENV"
             echo 'NO_UPDATER=' >> "$GITHUB_ENV"
           else
-            echo "SIGN=" >> "$GITHUB_ENV"
+            echo "UPDATER_SIGN=" >> "$GITHUB_ENV"
             echo 'NO_UPDATER={"bundle":{"createUpdaterArtifacts":false}}' >> "$GITHUB_ENV"
           fi
       - uses: dtolnay/rust-toolchain@stable
@@ -144,7 +145,7 @@ jobs:
           ditto -c -k --keepParent "$app" ../dist/XIV-on-Anything-macos-arm64.zip
           # the updater's archive of the signed app (Tauri's own was packed before codesign)
           tar -C "$(dirname "$app")" -czf ../dist/XIV-on-Anything-macos-arm64.app.tar.gz "XIV on Anything.app"
-          [ -z "$SIGN" ] || npx --yes "$TAURI_CLI" signer sign ../dist/XIV-on-Anything-macos-arm64.app.tar.gz
+          [ -z "$UPDATER_SIGN" ] || npx --yes "$TAURI_CLI" signer sign ../dist/XIV-on-Anything-macos-arm64.app.tar.gz
 
       - name: Build (Windows)
         if: runner.os == 'Windows'
@@ -154,7 +155,7 @@ jobs:
           mkdir -p ../dist
           setup="$(ls target/release/bundle/nsis/*-setup.exe)"
           cp "$setup" ../dist/XIV-on-Anything-windows-x64-setup.exe
-          [ -z "$SIGN" ] || cp "$setup.sig" ../dist/XIV-on-Anything-windows-x64-setup.exe.sig
+          [ -z "$UPDATER_SIGN" ] || cp "$setup.sig" ../dist/XIV-on-Anything-windows-x64-setup.exe.sig
 
       - name: Build (Linux)
         if: runner.os == 'Linux'
@@ -164,7 +165,7 @@ jobs:
           mkdir -p dist
           cp build/XIV-on-Anything-linux-x86_64.AppImage dist/
           # appimage.sh packs after Tauri, so Tauri's own signature is of another file
-          [ -z "$SIGN" ] || npx --yes "$TAURI_CLI" signer sign dist/XIV-on-Anything-linux-x86_64.AppImage
+          [ -z "$UPDATER_SIGN" ] || npx --yes "$TAURI_CLI" signer sign dist/XIV-on-Anything-linux-x86_64.AppImage
 
       - name: Upload to the draft release
         if: env.RELEASE == 'true'
