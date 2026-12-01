@@ -5,11 +5,13 @@ or none to be had.
 """
 
 import json
+import unittest
 
 from harness import LauncherTest, account_entry, installed_game
 from servers import PatchServer, closed_url
 
 
+@unittest.skip('news is shelved: SHOW_NEWS in ui/app.js')
 class NewsTest(LauncherTest):
     news = None
 

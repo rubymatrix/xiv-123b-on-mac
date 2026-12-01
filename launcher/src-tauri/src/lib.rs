@@ -1285,14 +1285,21 @@ pub fn run() {
             if testenv::hidden() {
                 app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             }
-            // The window opens at 1024×768; the page grows it by the title bar where the
-            // title bar is drawn inside that size (ui/app.js, fitWindow).
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+            // The page draws the title row and sets the height for each view (ui/app.js,
+            // sizeWindow). macOS keeps its window buttons, floated over the page's top bar.
+            let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .visible(!testenv::hidden())
                 .title("XIV on Anything")
                 .resizable(false)
-                .inner_size(1024.0, 768.0)
-                .build()?;
+                .inner_size(1024.0, 576.0);
+            #[cfg(target_os = "macos")]
+            let win = win
+                .title_bar_style(tauri::TitleBarStyle::Overlay)
+                .hidden_title(true)
+                .traffic_light_position(tauri::LogicalPosition::new(22.0, 33.0));
+            #[cfg(not(target_os = "macos"))]
+            let win = win.decorations(false);
+            win.build()?;
             driver::start(app.handle());
             Ok(())
         })

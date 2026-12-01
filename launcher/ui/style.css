@@ -18,23 +18,43 @@
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --serif: "Times New Roman", Times, serif;
   color-scheme: light;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 * { box-sizing: border-box; }
+
+/* --- the background: art layers behind everything, each moved by its depth (app.js, parallax) --- */
+.scene { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.scene-layer {
+  position: absolute;
+  inset: -4%;
+  background: center / cover no-repeat;
+  will-change: translate;
+  animation:
+    scene-in 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    drift var(--period, 36s) ease-in-out infinite alternate;
+}
+/* The art, washed toward white like retail's so text reads on it; strongest at the far right. */
+.scene-wash {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg,
+    rgba(255, 255, 255, 0.60) 0%,
+    rgba(255, 255, 255, 0.56) 55%,
+    rgba(255, 255, 255, 0.43) 72%,
+    rgba(255, 255, 255, 0.35) 100%);
+}
+.scene-gl { position: absolute; inset: 0; width: 100%; height: 100%; animation: scene-in 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.scene.gl .scene-layer, .scene.gl .scene-wash { display: none; } /* scene.js draws the wash itself */
+@keyframes scene-in { from { opacity: 0; scale: 1.06; } to { opacity: 1; scale: 1; } }
+@keyframes drift { from { translate: calc(var(--amp, 0px) * -1) 0; } to { translate: var(--amp, 0px) 0; } }
 [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
 
 body {
   font: 14px/1.4 var(--sans);
   color: var(--ink);
-  /* The art, washed toward white like retail's so text reads on it; strongest at the far right. */
-  background:
-    linear-gradient(90deg,
-      rgba(255, 255, 255, 0.86) 0%,
-      rgba(255, 255, 255, 0.80) 55%,
-      rgba(255, 255, 255, 0.62) 72%,
-      rgba(255, 255, 255, 0.50) 100%),
-    #efece4 url("assets/background.webp") center / cover no-repeat;
+  background: #efece4;
   overflow: hidden;
   user-select: none;
 }
@@ -45,15 +65,33 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 22px;
-  padding: 0 14px;
-  border-bottom: 1px solid var(--line);
+  padding: 0 36px;
 }
 
-/* The full 1.0 logo, trimmed to its art (1128x641). */
-.brand { height: 68px; width: auto; display: block; mix-blend-mode: multiply; }
-
 .tools { display: flex; align-items: center; gap: 14px; }
+.mac .topbar { padding-left: 92px; } /* room for macOS's window buttons */
+.brand { font: 700 15px var(--sans); letter-spacing: 0.02em; color: #2a2a2a; cursor: default; }
+
+/* Window buttons where there is no native frame (not macOS). */
+.window-controls { display: flex; align-items: center; gap: 2px; }
+.mac .window-controls { display: none; }
+.window-controls button {
+  width: 34px;
+  height: 30px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #444;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.window-controls button:hover { background: rgba(0, 0, 0, 0.06); }
+.window-controls button.close:hover { background: #c42b1c; color: #fff; }
+.window-controls svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.1; }
+
+/* First run has no top bar: a strip to drag the window by. */
+.drag-strip { position: absolute; top: 0; left: 0; right: 0; height: 40px; z-index: 5; display: flex; justify-content: flex-end; padding: 6px 8px; }
 
 .server-pick {
   display: flex;
@@ -104,9 +142,15 @@ main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 290px;
   gap: 44px;
-  padding: 24px 44px 20px 56px;
+  align-content: start;
+  align-items: center;
+  padding: 28px 40px 60px 0;
   min-height: 0;
 }
+
+/* Key art in the news column while news is shelved. */
+.key-art { display: flex; align-items: center; justify-content: center; min-height: 0; min-width: 0; }
+.key-art img { display: block; box-sizing: border-box; width: 100%; max-height: 100%; padding: 20px; object-fit: contain; mix-blend-mode: multiply; }
 
 /* News: banner carousel, then dated headlines. */
 .news { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
@@ -178,7 +222,7 @@ main {
 .empty { margin: 18px 26px; color: var(--ink-3); font-size: 13px; }
 
 /* Sign-in: straight on the art, no box. */
-.panel { display: flex; flex-direction: column; justify-content: flex-start; min-height: 0; }
+.panel { display: flex; flex-direction: column; justify-content: center; min-height: 0; }
 
 /* The logo trimmed to its art (1128x641), shown whole. */
 .logo {
@@ -227,10 +271,10 @@ button.cta {
   white-space: nowrap;
   text-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
   cursor: pointer;
-  transition: filter 0.15s;
+  transition: filter 0.15s, transform 0.15s, box-shadow 0.2s;
 }
-button.cta:hover:not(:disabled) { filter: brightness(1.1); }
-button.cta:active:not(:disabled) { filter: brightness(0.95); }
+button.cta:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); box-shadow: 0 6px 16px rgba(122, 12, 12, 0.3); }
+button.cta:active:not(:disabled) { filter: brightness(0.95); transform: translateY(0) scale(0.98); box-shadow: none; }
 button.cta:disabled { filter: grayscale(0.7) opacity(0.5); cursor: default; }
 button.small-cta { height: 36px; padding: 0 22px; font-size: 14px; margin: 0; }
 
@@ -251,53 +295,60 @@ button.small-cta { height: 36px; padding: 0 22px; font-size: 14px; margin: 0; }
 .progress { height: 14px; margin: 6px 0 2px; background: #ddd; border: 1px solid #c8c8c8; overflow: hidden; }
 .progress span { display: block; height: 100%; width: 0; background: var(--green); transition: width 0.25s linear; }
 
-/* --- settings: the main screen's look, with Cancel/Save pinned to the bottom ---------------- */
+/* --- full-window views (settings, accounts): the main screen's look, Cancel/Save at the bottom --- */
 
 dialog {
-  width: min(640px, 92vw);
-  max-height: 96vh;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 6px;
   color: var(--ink);
-  background:
-    linear-gradient(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.9)),
-    #efece4 url("assets/background.webp") center / cover no-repeat;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  background: rgba(255, 255, 255, 0.72);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  backdrop-filter: blur(22px) saturate(1.3);
   overflow: hidden;
 }
-dialog::backdrop { background: rgba(20, 18, 14, 0.45); }
-dialog .dlg-shell { display: flex; flex-direction: column; }
+dialog::backdrop { background: none; }
+dialog .dlg-shell { display: flex; flex-direction: column; height: 100%; }
 
 .dlg-head {
   flex: none;
+  height: 60px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 22px;
-  padding: 16px 4px 12px;
-  border-bottom: 1px solid var(--line);
+  padding: 0 36px;
 }
-.dlg-head h2 { margin: 0; font: 700 20px var(--sans); letter-spacing: 0.02em; }
-button.close { font: 300 30px/1 var(--sans); color: #555; }
+.mac .dlg-head { padding-left: 92px; }
+.dlg-head h2 { margin: 0; font: 700 15px var(--sans); letter-spacing: 0.02em; cursor: default; }
+button.close { font: 300 30px/1 var(--sans); color: #555; outline: none; }
+button.close:hover { background: none; color: var(--ink); }
 
 .dlg-body {
   flex: 1;
   min-height: 0;
-  overflow: hidden;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 6px 26px 18px;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 10px 36px 24px;
 }
-.dlg-body h3 {
+.dlg-body h3, .settings-pane h3 {
   margin: 12px 0 0;
   font: 700 11px var(--sans);
   letter-spacing: 0.22em;
   text-transform: uppercase;
   color: #9a9a9a;
 }
-.dlg-body h3 small { letter-spacing: 0; text-transform: none; font-size: 12px; }
+.dlg-body h3 small, .settings-pane h3 small { letter-spacing: 0; text-transform: none; font-size: 12px; }
 dialog input:not([type="checkbox"]) { width: 100%; min-width: 0; }
 
 .dlg-foot {
@@ -306,10 +357,54 @@ dialog input:not([type="checkbox"]) { width: 100%; min-width: 0; }
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
-  margin: 0 22px;
-  padding: 12px 4px 16px;
-  border-top: 1px solid var(--line);
+  padding: 10px 36px;
+  background: rgba(255, 255, 255, 0.35);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  border-top: 1px solid rgba(255, 255, 255, 0.6);
 }
+.dlg-foot .error, .dlg-foot .g-note { margin: 0 auto 0 0; }
+
+/* Settings: a list of sections on the left, the chosen section on the right. */
+.settings-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 200px minmax(0, 1fr); }
+.settings-nav { display: flex; flex-direction: column; gap: 2px; padding: 8px 14px 16px 28px; overflow-y: auto; }
+.nav-group {
+  margin: 14px 0 4px 10px;
+  font: 700 11px var(--sans);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #9a9a9a;
+}
+.nav-group:first-child { margin-top: 4px; }
+.settings-nav button {
+  text-align: left;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: 600 14px var(--sans);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.settings-nav button:hover:not(:disabled) { background: rgba(0, 0, 0, 0.05); }
+.settings-nav { position: relative; }
+.settings-nav button { position: relative; z-index: 1; transition: color 0.2s, background-color 0.15s; }
+.settings-nav button[aria-selected="true"] { color: var(--ink); }
+.settings-nav button[aria-selected="true"]:hover { background: none; }
+.nav-ind {
+  position: absolute;
+  top: 0;
+  left: 28px;
+  right: 14px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.07);
+  box-shadow: inset 3px 0 0 var(--red);
+  transition: translate 0.35s var(--ease), height 0.35s var(--ease);
+}
+.settings-nav button:disabled { opacity: 0.45; cursor: default; }
+.settings-pane { overflow-y: auto; padding: 8px 44px 24px 24px; }
+.settings-pane > .g-tab, #gamecfg > .g-tab { max-width: 620px; }
+#gamecfg { display: contents; }
 .dlg-foot button { height: 42px; }
 .dlg-foot button.cta { min-width: 120px; font-size: 16px; letter-spacing: 0.08em; }
 
@@ -349,7 +444,26 @@ fieldset.server .remove { grid-column: 2; justify-self: end; height: 32px; font-
 
 /* --- home: the account switcher ------------------------------------------- */
 
-#home { height: 100%; display: grid; grid-template-rows: 80px 1fr; }
+#home { height: 100%; display: grid; grid-template-rows: 60px 1fr 34px; }
+.home-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 36px;
+  background: rgba(255, 255, 255, 0.35);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  border-top: 1px solid rgba(255, 255, 255, 0.6);
+  box-shadow: 0 -1px 12px rgba(0, 0, 0, 0.06);
+  font-size: 12px;
+  color: #555;
+}
+.home-foot a { color: #333; font-weight: 600; }
+#home-version { font-style: italic; }
+.foot-links { display: flex; align-items: center; gap: 6px; }
+.foot-link { display: inline-flex; align-items: center; gap: 6px; }
+.foot-link img { width: 20px; height: 20px; border-radius: 50%; }
+.foot-link svg { width: 16px; height: 16px; fill: currentColor; }
 .topbar { position: relative; }
 
 .pill {
@@ -467,7 +581,7 @@ button.ghost.danger { color: var(--error); margin-right: auto; }
 
 /* --- the account form: in the first run and in its dialog ------------------ */
 
-#account-dlg { width: 820px; }
+#account-dlg .dlg-body { max-width: 820px; }
 #account-form { width: 100%; display: flex; flex-direction: column; gap: 12px; margin-top: 18px; }
 .af-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; }
 .af-col { display: flex; flex-direction: column; gap: 10px; }
@@ -531,18 +645,37 @@ button.ghost.danger { color: var(--error); margin-right: auto; }
 
 @keyframes rise-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes sink { to { transform: translateY(8px) scale(0.99); } }
+@keyframes slide-down { from { opacity: 0; transform: translateY(-100%); } to { opacity: 1; transform: none; } }
+@keyframes slide-up { from { opacity: 0; transform: translateY(100%); } to { opacity: 1; transform: none; } }
+
+
 @keyframes drop-in { from { opacity: 0; transform: translateY(-6px) scale(0.97); } to { opacity: 1; transform: none; } }
 @keyframes pop { 0% { transform: scale(0.6); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
 @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(184, 162, 106, 0.6); } 50% { box-shadow: 0 0 0 5px rgba(184, 162, 106, 0); } }
 @keyframes sheen { from { background-position: -200px 0; } to { background-position: 200px 0; } }
 
-#first-run:not([hidden]), #home:not([hidden]) { animation: fade-in 0.35s ease-out; }
+#first-run:not([hidden]) { animation: fade-in 0.35s ease-out; }
+
+/* Home arrives in steps: bars slide in from their edges, the art settles, the panel rises. */
+#home:not([hidden]) .topbar { animation: slide-down 0.6s var(--ease) both; }
+#home:not([hidden]) .key-art img { animation: fade-in 0.9s ease-out 0.1s both; }
+#home:not([hidden]) .panel { animation: rise-in 0.7s var(--ease) 0.25s both; }
+#home:not([hidden]) .home-foot { animation: slide-up 0.6s var(--ease) 0.35s both; }
+
 .fr-pane:not([hidden]), .fr-install:not([hidden]) { animation: rise-in 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .fr-logo { animation: rise-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .view:not([hidden]) { animation: rise-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .menu:not([hidden]) { transform-origin: top right; animation: drop-in 0.16s ease-out; }
-dialog[open] { animation: rise-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
-dialog[open]::backdrop { animation: fade-in 0.24s ease-out; }
+/* Full-window views: the glass fades in, then head, body and buttons follow one after another. */
+dialog[open] { animation: fade-in 0.28s ease-out; }
+dialog[open] .dlg-head { animation: rise-in 0.45s var(--ease) 0.05s both; }
+dialog[open] .dlg-body, dialog[open] .settings-body { animation: rise-in 0.5s var(--ease) 0.1s both; }
+dialog[open] .dlg-foot { animation: slide-up 0.5s var(--ease) 0.15s both; }
+dialog.leaving { animation: fade-out 0.18s ease-in forwards; }
+dialog.leaving .dlg-shell { animation: sink 0.18s ease-in forwards; }
+.g-tab:not([hidden]) { animation: rise-in 0.35s var(--ease); }
 #acct-other:not([hidden]), #acct-signup-fields:not([hidden]) { animation: rise-in 0.25s ease-out; }
 
 .fr-steps .num { transition: background-color 0.3s, border-color 0.3s, color 0.3s; }
@@ -553,7 +686,14 @@ dialog[open]::backdrop { animation: fade-in 0.24s ease-out; }
 .dot { transition: background-color 0.3s; }
 .dot.busy { background: #b8a26a; animation: pulse 1.2s ease-in-out infinite; }
 
-.menu-row, .srv, .pill, button.ghost { transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s; }
+.menu-row, .srv, .pill, button.ghost { transition: background-color 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.15s; }
+button.ghost:active:not(:disabled), .pill:active { transform: scale(0.97); }
+.pill:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); }
+button.icon { transition: background-color 0.15s, transform 0.3s var(--ease); }
+#open-settings:hover svg { transform: rotate(60deg); }
+#open-settings svg { transition: transform 0.5s var(--ease); }
+.home-foot a, .foot-link img, .foot-link svg { transition: color 0.15s, transform 0.2s var(--ease); }
+.foot-link:hover img, .foot-link:hover svg { transform: scale(1.15) rotate(-6deg); }
 .drop { transition: border-color 0.2s, background-color 0.2s, transform 0.2s; }
 .drop.over { border-color: var(--red); background: #fff; transform: scale(1.01); }
 .progress span {
@@ -632,20 +772,6 @@ dialog[open]::backdrop { animation: fade-in 0.24s ease-out; }
 }
 #gamecfg select:focus { border-color: #b8a26a; box-shadow: 0 0 0 3px rgba(184, 162, 106, 0.2); }
 #gamecfg select:disabled, #gamecfg input:disabled { opacity: 0.55; }
-.tabs { flex: none; display: flex; gap: 2px; margin: 0 22px; border-bottom: 1px solid var(--line); }
-.tabs button {
-  font: 700 12px var(--sans);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ink-3);
-  background: none;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  padding: 12px 12px 10px;
-  cursor: pointer;
-}
-.tabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--red); }
-.g-body { overflow-y: auto; height: min(470px, 62vh); padding-top: 16px; }
 .g-tab { display: flex; flex-direction: column; gap: 12px; }
 .g-note { margin: 0; font-size: 13px; color: var(--ink-2); }
 .g-pad-bg { align-self: end; height: 42px; }

@@ -5,6 +5,34 @@ const pickPath = (options) => window.__TAURI__.dialog.open(options);
 const ask = (text) => window.__TAURI__.dialog.ask(text);
 const openUrl = (url) => window.__TAURI__.opener.openUrl(url);
 
+// The page draws the title row. macOS keeps its own window buttons over it; elsewhere ours show.
+if (/Mac/.test(navigator.platform)) document.documentElement.classList.add('mac');
+
+const CALM = matchMedia('(prefers-reduced-motion: reduce)');
+
+// Dialogs leave as they arrive: a short fade and sink before they close. Covers close(), the
+// method="dialog" buttons and Escape.
+for (const dlg of document.querySelectorAll('dialog')) {
+  const close = HTMLDialogElement.prototype.close;
+  dlg.close = function (value) {
+    if (!this.open || this.classList.contains('leaving')) return;
+    if (CALM.matches) return close.call(this, value);
+    this.classList.add('leaving');
+    setTimeout(() => {
+      this.classList.remove('leaving');
+      close.call(this, value);
+    }, 180);
+  };
+  dlg.addEventListener('cancel', (ev) => {
+    ev.preventDefault();
+    dlg.close();
+  });
+  dlg.querySelector('form[method="dialog"]')?.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    dlg.close(ev.submitter?.value);
+  });
+}
+
 const $ = (id) => document.getElementById(id);
 let status = null;
 let updating = false;
@@ -46,6 +74,7 @@ function render(s) {
   const firstRun = installing || !hasGame(s) || !s.settings.accounts.length;
   $('first-run').hidden = !firstRun;
   $('home').hidden = firstRun;
+  sizeWindow(firstRun ? 'firstRun' : 'home').catch(() => {});
   if (firstRun) renderFirstRun(s);
   else renderHome(s);
 }
@@ -749,6 +778,9 @@ listen('update-finished', async (e) => {
 
 // --- news ------------------------------------------------------------------
 
+// Shelved for now: the key art takes the news column.
+const SHOW_NEWS = false;
+
 let slide = 0;
 let slideTimer = null;
 
@@ -817,6 +849,8 @@ function renderNews(news) {
 }
 
 async function loadNews() {
+  if (!SHOW_NEWS) return;
+  $('news').hidden = false;
   try {
     renderNews(await invoke('get_news'));
   } catch (e) {
@@ -830,7 +864,7 @@ $('next').addEventListener('click', () => showSlide(slide + 1));
 
 // --- settings -------------------------------------------------------------
 
-function openSettings() {
+async function openSettings() {
   closeMenu();
   const s = status.settings;
   $('s-game-dir').value = s.game_dir || '';
@@ -839,7 +873,13 @@ function openSettings() {
   $('s-xivboot').value = s.xivboot || '';
   $('s-verbose').checked = !!s.verbose_logging;
   $('settings-error').textContent = '';
+  const game = await loadGameCfg();
+  for (const b of document.querySelectorAll('#g-tabs [data-tab]')) {
+    if (b.dataset.tab !== 'launcher') b.disabled = !game;
+  }
   $('settings').showModal();
+  showTab('launcher');
+  document.activeElement?.blur();
 }
 $('open-settings').addEventListener('click', openSettings);
 $('fr-settings').addEventListener('click', (ev) => {
@@ -865,9 +905,21 @@ $('s-save').addEventListener('click', async (ev) => {
     xivboot: opt($('s-xivboot').value),
     verbose_logging: $('s-verbose').checked,
   };
+  $('settings-error').textContent = $('gamecfg-error').textContent = '';
+  const gameChanged = gameDirty;
+  if (gameChanged) {
+    try {
+      gameCfg = await invoke('save_game_settings', { config: readGameCfg() });
+      gameDirty = false;
+    } catch (e) {
+      $('gamecfg-error').textContent = String(e.message || e);
+      return;
+    }
+  }
   try {
     render(await invoke('save_settings', { settings }));
     $('settings').close();
+    if (gameChanged) toast('Game settings saved. They apply the next time the game starts.', 'ok');
     autoUpdate();
     loadNews();
   } catch (e) {
@@ -912,6 +964,8 @@ const PAD_INPUTS = (() => {
 })();
 
 let gameCfg = null;
+// Set when a game setting changes, so Save writes config.sys only then.
+let gameDirty = false;
 
 function cfgGet(cfg, key) {
   return key.split('.').reduce((o, k) => o[k], cfg);
@@ -1030,17 +1084,26 @@ function showTab(name) {
     b.setAttribute('aria-selected', String(b.dataset.tab === name));
   }
   for (const t of document.querySelectorAll('.g-tab')) t.hidden = t.dataset.tab !== name;
+  $('g-status').hidden = $('g-defaults').hidden = name === 'launcher';
+  const on = document.querySelector(`#g-tabs [data-tab="${name}"]`);
+  const ind = $('nav-ind');
+  ind.style.translate = `0 ${on.offsetTop}px`;
+  ind.style.height = `${on.offsetHeight}px`;
+  $('settings-form').querySelector('.settings-pane').scrollTop = 0;
 }
 for (const b of document.querySelectorAll('#g-tabs [data-tab]')) {
   b.addEventListener('click', () => showTab(b.dataset.tab));
 }
 
-async function openGameCfg() {
+// The game's settings, read when Settings opens. False when they can't be read.
+async function loadGameCfg() {
+  gameDirty = false;
+  $('gamecfg-error').textContent = '';
   try {
     gameCfg = await invoke('get_game_settings');
   } catch (e) {
     toast(e);
-    return;
+    return false;
   }
   // No file yet: start from a window that fits this display, as the client's first start does.
   if (!gameCfg.exists) {
@@ -1051,13 +1114,18 @@ async function openGameCfg() {
     if (w >= 1024) Object.assign(gameCfg.config, { width: w, height: Math.floor((w * 9) / 16) });
   }
   showGameCfg(gameCfg);
-  showTab('video');
-  $('gamecfg').showModal();
+  return true;
 }
-$('open-gamecfg').addEventListener('click', openGameCfg);
+for (const ev of ['input', 'change']) $('gamecfg').addEventListener(ev, () => { gameDirty = true; });
 
-$('g-pad-xinput').addEventListener('click', () => fillPad(XINPUT_PRESET));
-$('g-pad-clear').addEventListener('click', () => fillPad(XINPUT_PRESET.map(() => -1)));
+$('g-pad-xinput').addEventListener('click', () => {
+  fillPad(XINPUT_PRESET);
+  gameDirty = true;
+});
+$('g-pad-clear').addEventListener('click', () => {
+  fillPad(XINPUT_PRESET.map(() => -1));
+  gameDirty = true;
+});
 $('g-defaults').addEventListener('click', async () => {
   if (!(await ask('Reset all settings to default?'))) return;
   const pad = gameCfg.config.pad;
@@ -1072,18 +1140,7 @@ $('g-defaults').addEventListener('click', async () => {
     pad: { ...pad, background: false, dead_zone: 2, map: XINPUT_PRESET },
   };
   showGameCfg({ ...gameCfg, exists: true, config: defaults });
-});
-
-$('g-save').addEventListener('click', async (ev) => {
-  ev.preventDefault();
-  $('gamecfg-error').textContent = '';
-  try {
-    gameCfg = await invoke('save_game_settings', { config: readGameCfg() });
-    $('gamecfg').close();
-    toast('Game settings saved. They apply the next time the game starts.', 'ok');
-  } catch (e) {
-    $('gamecfg-error').textContent = String(e.message || e);
-  }
+  gameDirty = true;
 });
 
 // --- toasts -----------------------------------------------------------------
@@ -1163,17 +1220,36 @@ for (const link of document.querySelectorAll('.open-logs')) {
   });
 }
 
-window.__TAURI__.app?.getVersion?.().then((v) => { $('fr-version').textContent = `Launcher ${v}`; }, () => {});
+window.__TAURI__.app?.getVersion?.().then((v) => {
+  $('fr-version').textContent = $('home-version').textContent = `ver. ${v}`;
+}, () => {});
 
-// The page is laid out for 1024×768. Where the title bar is drawn inside the window's size
-// (macOS), the window grows by the missing height.
-async function fitWindow() {
-  const short = 768 - window.innerHeight;
-  if (short <= 0) return;
-  const { getCurrentWindow, LogicalSize } = window.__TAURI__.window;
-  await getCurrentWindow().setSize(new LogicalSize(1024, 768 + short));
+for (const btn of document.querySelectorAll('[data-win]')) {
+  btn.addEventListener('click', () => {
+    const win = window.__TAURI__.window.getCurrentWindow();
+    (btn.dataset.win === 'close' ? win.close() : win.minimize()).catch(() => {});
+  });
 }
-fitWindow().catch(() => {});
+
+for (const link of document.querySelectorAll('a[data-url]')) {
+  link.addEventListener('click', (ev) => {
+    ev.preventDefault();
+    openUrl(link.dataset.url).catch(() => {});
+  });
+}
+
+// First run gets a 4:3 window for its steps; home is 16:9.
+const WIDTH = 1024;
+const HEIGHT = { firstRun: 768, home: 576 };
+let windowHeight = 0;
+
+async function sizeWindow(view) {
+  const h = HEIGHT[view];
+  if (h === windowHeight) return;
+  windowHeight = h;
+  const { getCurrentWindow, LogicalSize } = window.__TAURI__.window;
+  await getCurrentWindow().setSize(new LogicalSize(WIDTH, h));
+}
 
 refresh(true);
 loadNews();

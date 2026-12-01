@@ -29,8 +29,8 @@ class GameSettings(LauncherTest):
         self.d.wait_shown('#open-settings')
         self.d.click('#open-settings')
         self.d.wait_shown('#settings')
-        self.d.click('#open-gamecfg')
-        self.d.wait_shown('#gamecfg')
+        self.d.click('#g-tabs [data-tab="video"]')
+        self.d.wait_shown('#g-size')
 
     def field(self, key):
         return f'#gamecfg [data-key="{key}"]'
@@ -59,8 +59,8 @@ class GameSettings(LauncherTest):
         self.d.click('#g-tabs [data-tab="gamepad"]')
         self.d.fill(self.field('pad.dead_zone'), '5')
         self.d.fill('#g-pad select[data-slot="14"]', '7')  # Confirm on B
-        self.d.click('#g-save')
-        self.d.wait('!$("gamecfg").open')
+        self.d.click('#s-save')
+        self.d.wait('!$("settings").open')
 
         data, v = self.sys_fields()
         self.assertEqual(len(data), 0x2AC)
@@ -97,8 +97,8 @@ class GameSettings(LauncherTest):
         self.assertEqual(self.d.value('#g-size'), '1920x1080')
         self.d.click('#g-tabs [data-tab="graphics"]')
         self.d.fill(self.field('shadow'), '0')
-        self.d.click('#g-save')
-        self.d.wait('!$("gamecfg").open')
+        self.d.click('#s-save')
+        self.d.wait('!$("settings").open')
         data, v = self.sys_fields()
         self.assertTrue(data.endswith(b'tail'))
         self.assertEqual((v[5], v[11]), (1920, 0))
@@ -107,8 +107,8 @@ class GameSettings(LauncherTest):
         self.open()
         self.d.click('#g-tabs [data-tab="network"]')
         self.d.fill(self.field('port'), '80')
-        self.d.click('#g-save')
+        self.d.click('#s-save')
         self.d.wait_shown('.toast', 'Invalid port')
-        self.assertTrue(self.d.wait('$("gamecfg").open'))
+        self.assertTrue(self.d.wait('$("settings").open'))
         self.assertFalse(
             os.path.exists(os.path.join(self.folder, 'config.sys')))

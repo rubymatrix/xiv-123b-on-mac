@@ -7,8 +7,21 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- The background art in depth layers. Each drifts side to side by its --amp: nearer layers
+       further, so they slide past each other. scene.js draws them with WebGL when it can. -->
+  <div class="scene" id="scene" aria-hidden="true">
+    <div class="scene-layer" style="--amp: 6px; background-image: url('assets/scene-plate.webp')"></div>
+    <div class="scene-layer" style="--amp: 22px; background-image: url('assets/scene-cliff.webp')"></div>
+    <div class="scene-wash"></div>
+  </div>
   <!-- First run: the game files, then the first account. No news until both are done. -->
   <section id="first-run" hidden>
+    <div class="drag-strip" data-tauri-drag-region>
+      <div class="window-controls">
+        <button type="button" data-win="min" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 10 10"><path d="M1 5h8"/></svg></button>
+        <button type="button" data-win="close" class="close" title="Close" aria-label="Close"><svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></button>
+      </div>
+    </div>
     <img class="fr-logo" src="assets/logo-mark.webp" alt="FINAL FANTASY XIV Online">
     <ol class="fr-steps" aria-label="Setup steps">
       <li id="fr-step-game"><span class="num">1</span>GAME FILES</li>
@@ -61,8 +74,8 @@
   </section>
 
   <div id="home" hidden>
-    <header class="topbar">
-      <img class="brand" src="assets/logo-mark.webp" alt="FINAL FANTASY XIV Online">
+    <header class="topbar" data-tauri-drag-region>
+      <span class="brand" data-tauri-drag-region>XIV on Anything</span>
       <div class="tools">
         <button id="account-pill" class="pill" aria-haspopup="true" aria-expanded="false">
           <span class="dot" id="pill-dot"></span>
@@ -72,6 +85,10 @@
         <button id="open-settings" class="icon" title="Settings" aria-label="Settings">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4.9a7.5 7.5 0 0 0-2.6-1.5L14 2.4h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.4l-2.4-.9-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-.9a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4.9 2-3.4Z"/></svg>
         </button>
+        <div class="window-controls">
+          <button type="button" data-win="min" title="Minimize" aria-label="Minimize"><svg viewBox="0 0 10 10"><path d="M1 5h8"/></svg></button>
+          <button type="button" data-win="close" class="close" title="Close" aria-label="Close"><svg viewBox="0 0 10 10"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg></button>
+        </div>
       </div>
       <div id="account-menu" class="menu" hidden>
         <div id="menu-list"></div>
@@ -83,8 +100,12 @@
     </header>
 
     <main>
-      <!-- News from news.json on the patch server -->
-      <section class="news" id="news">
+      <section class="key-art">
+        <img src="assets/key-art.webp" alt="FINAL FANTASY XIV Online">
+      </section>
+
+      <!-- Shelved: news from news.json on the patch server. Set SHOW_NEWS in app.js to bring it back. -->
+      <section class="news" id="news" hidden>
         <div class="carousel" id="carousel" hidden>
           <div class="slides" id="slides"></div>
           <button class="nav prev" id="prev" aria-label="Previous">&#8249;</button>
@@ -99,7 +120,6 @@
       </section>
 
       <section class="panel" id="panel">
-        <img class="logo" src="assets/logo-mark.webp" alt="FINAL FANTASY XIV Online">
         <div class="acct-head">
           <b id="acct-name"></b>
           <span id="acct-sub"></span>
@@ -129,12 +149,20 @@
         <p id="account-row" class="links"><a href="#" id="edit-account">Edit account</a><span id="sign-out-sep"> &middot; </span><a href="#" id="sign-out">Sign out</a></p>
       </section>
     </main>
+
+    <footer class="home-foot">
+      <span id="home-version"></span>
+      <span class="foot-links">
+        <a href="#" class="foot-link" data-url="https://github.com/ff-on-anything"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>FF on Anything on GitHub</a> &middot;
+        <a href="#" class="foot-link" data-url="https://discord.gg/4vUKPgyvEp"><img src="assets/discord-icon.webp" alt="">FF on Anything Discord</a>
+      </span>
+    </footer>
   </div>
 
   <dialog id="account-dlg">
     <div class="dlg-shell">
-      <header class="dlg-head">
-        <h2>Add an account</h2>
+      <header class="dlg-head" data-tauri-drag-region>
+        <h2 data-tauri-drag-region>Add an account</h2>
         <button type="button" class="icon close" id="account-dlg-close" aria-label="Close">&times;</button>
       </header>
       <div class="dlg-body" id="account-dlg-body">
@@ -187,8 +215,8 @@
 
   <dialog id="edit-dlg">
     <form method="dialog" id="edit-form" class="dlg-shell">
-      <header class="dlg-head">
-        <h2>Edit account</h2>
+      <header class="dlg-head" data-tauri-drag-region>
+        <h2 data-tauri-drag-region>Edit account</h2>
         <button value="cancel" class="icon close" formnovalidate aria-label="Close">&times;</button>
       </header>
       <div class="dlg-body">
@@ -210,198 +238,198 @@
     </form>
   </dialog>
 
+  <!-- Settings: the launcher's own, then what ffxivconfig.exe edits (config.sys and config.pad,
+       read when the game starts). A list of sections on the left, the chosen one on the right. -->
   <dialog id="settings">
     <form method="dialog" id="settings-form" class="dlg-shell">
-      <header class="dlg-head">
-        <h2>Settings</h2>
+      <header class="dlg-head" data-tauri-drag-region>
+        <h2 data-tauri-drag-region>Settings</h2>
         <button value="cancel" class="icon close" formnovalidate aria-label="Close">&times;</button>
       </header>
 
-      <div class="dlg-body">
-        <h3>Game</h3>
-        <label>Game folder
-          <span class="pick"><input id="s-game-dir" spellcheck="false"><button type="button" class="ghost" data-pick="s-game-dir" data-dir="1">Browse…</button></span>
-        </label>
-        <label id="xivboot-row"><span>Recompiled client <small>(xivboot or its .app; empty: the launcher builds it)</small></span>
-          <span class="pick"><input id="s-xivboot" spellcheck="false"><button type="button" class="ghost" data-pick="s-xivboot">Browse…</button></span>
-        </label>
-        <span class="pick"><button type="button" class="ghost" id="open-gamecfg">Display, graphics, sound and gamepad…</button></span>
+      <div class="settings-body">
+        <nav class="settings-nav" id="g-tabs" role="tablist">
+          <span class="nav-ind" id="nav-ind"></span>
+          <span class="nav-group">Launcher</span>
+          <button type="button" role="tab" data-tab="launcher">General</button>
+          <span class="nav-group">Game</span>
+          <button type="button" role="tab" data-tab="video">Video</button>
+          <button type="button" role="tab" data-tab="graphics">Graphics</button>
+          <button type="button" role="tab" data-tab="sound">Sound</button>
+          <button type="button" role="tab" data-tab="font">Font</button>
+          <button type="button" role="tab" data-tab="network">Network</button>
+          <button type="button" role="tab" data-tab="gamepad">Gamepad</button>
+        </nav>
 
-        <h3>Updates</h3>
-        <label><span>Patch download folder <small>(empty: the launcher's cache)</small></span>
-          <span class="pick"><input id="s-cache-dir" spellcheck="false"><button type="button" class="ghost" data-pick="s-cache-dir" data-dir="1">Browse…</button></span>
-        </label>
-        <label class="check"><input id="s-keep" type="checkbox"> Keep patches after installing them</label>
+        <div class="settings-pane">
+          <section class="g-tab" data-tab="launcher">
+          <h3>Game</h3>
+          <label>Game folder
+            <span class="pick"><input id="s-game-dir" spellcheck="false"><button type="button" class="ghost" data-pick="s-game-dir" data-dir="1">Browse…</button></span>
+          </label>
+          <label id="xivboot-row"><span>Recompiled client <small>(xivboot or its .app; empty: the launcher builds it)</small></span>
+            <span class="pick"><input id="s-xivboot" spellcheck="false"><button type="button" class="ghost" data-pick="s-xivboot">Browse…</button></span>
+          </label>
 
-        <h3>Logs</h3>
-        <label class="check"><input id="s-verbose" type="checkbox"> Verbose logging <small>(more detail, and the game's network logs; bigger files)</small></label>
-        <span class="pick"><button type="button" class="ghost open-logs">Open logs folder</button></span>
+          <h3>Updates</h3>
+          <label><span>Patch download folder <small>(empty: the launcher's cache)</small></span>
+            <span class="pick"><input id="s-cache-dir" spellcheck="false"><button type="button" class="ghost" data-pick="s-cache-dir" data-dir="1">Browse…</button></span>
+          </label>
+          <label class="check"><input id="s-keep" type="checkbox"> Keep patches after installing them</label>
+
+          <h3>Logs</h3>
+          <label class="check"><input id="s-verbose" type="checkbox"> Verbose logging <small>(more detail, and the game's network logs; bigger files)</small></label>
+          <span class="pick"><button type="button" class="ghost open-logs">Open logs folder</button></span>
+          </section>
+          <div id="gamecfg">
+          <section class="g-tab" data-tab="video">
+            <h3>Video</h3>
+            <label>Display Mode
+              <select data-key="fullscreen" data-type="bool">
+                <option value="0">Windowed</option>
+                <option value="1">Full Screen</option>
+              </select>
+            </label>
+            <label>Window Size
+              <select id="g-size"></select>
+            </label>
+            <div class="row" id="g-custom-size" hidden>
+              <label>Width<input type="number" min="1024" max="16384" data-key="width" data-type="int"></label>
+              <label>Height<input type="number" min="720" max="16384" data-key="height" data-type="int"></label>
+            </div>
+            <label>Devices <small>(display adapter number, 0 is the main one)</small>
+              <input type="number" min="0" max="15" data-key="adapter" data-type="int">
+            </label>
+            <label>Multisampling <small id="g-msaa-note"></small>
+              <select data-key="msaa" data-type="int">
+                <option value="0">None</option>
+                <option value="2">2x Sampling</option>
+                <option value="4">4x Sampling</option>
+                <option value="8">8x Sampling</option>
+              </select>
+            </label>
+          </section>
+
+          <section class="g-tab" data-tab="graphics" hidden>
+            <h3>Graphics</h3>
+            <div class="row">
+              <label>General Drawing Quality
+                <select data-key="general_quality" data-type="int">
+                  <option value="0">1 (Lowest)</option><option value="1">2</option><option value="2">3</option>
+                  <option value="3">4</option><option value="4">5</option><option value="5">6</option>
+                  <option value="6">7</option><option value="7">8 (Standard)</option><option value="8">9</option>
+                  <option value="9">10 (Highest)</option>
+                </select>
+              </label>
+              <label>Background Drawing Quality
+                <select data-key="background_quality" data-type="int">
+                  <option value="0">1 (Low)</option><option value="1">2</option><option value="2">3 (Standard)</option>
+                  <option value="3">4</option><option value="4">5 (High)</option>
+                </select>
+              </label>
+            </div>
+            <div class="row">
+              <label>Shadow Detail
+                <select data-key="shadow" data-type="int">
+                  <option value="0">Lowest</option><option value="1">Low</option><option value="2">Standard</option>
+                  <option value="3">High</option><option value="4">Highest</option>
+                </select>
+              </label>
+              <label>Frame Rate Limit
+                <select data-key="fps_limit" data-type="int">
+                  <option value="0">60</option><option value="1">30</option><option value="2">20</option>
+                  <option value="3">15</option><option value="4">10</option>
+                </select>
+              </label>
+            </div>
+            <div class="row">
+              <label>Texture Quality
+                <select data-key="texture_quality" data-type="int">
+                  <option value="0">High</option><option value="1">Standard</option><option value="2">Low</option>
+                </select>
+              </label>
+              <label>Texture Filtering
+                <select data-key="texture_filter" data-type="int">
+                  <option value="0">Highest</option><option value="1">High</option>
+                  <option value="2">Standard</option><option value="3">Low</option>
+                </select>
+              </label>
+            </div>
+            <label class="check"><input type="checkbox" data-key="ambient_occlusion"> Ambient Occlusion</label>
+            <label class="check"><input type="checkbox" data-key="depth_of_field"> Depth of Field</label>
+            <label class="check"><input type="checkbox" data-key="disable_cutscene_effects"> Disable cutscene effects</label>
+            <label class="check"><input type="checkbox" data-key="hardware_cursor"> Enable hardware mouse cursor</label>
+            <label><span>Screenshot Directory <small>(empty: screenshots beside the settings)</small></span>
+              <input data-key="screenshot_dir" spellcheck="false" maxlength="261">
+            </label>
+          </section>
+
+          <section class="g-tab" data-tab="sound" hidden>
+            <h3>Sound</h3>
+            <label class="check"><input type="checkbox" data-key="disable_sound"> Disable Sound Device</label>
+            <label class="check"><input type="checkbox" data-key="sound_in_background"> Play sound when application is in background</label>
+            <p class="g-note">Volumes are set in the game (Config menu) and saved per character.</p>
+          </section>
+
+          <section class="g-tab" data-tab="font" hidden>
+            <h3>Font</h3>
+            <p class="g-note" id="g-font-note"></p>
+            <label class="check"><input type="checkbox" data-key="use_system_font"> Use Windows system font</label>
+            <label>Font<input data-key="font_name" spellcheck="false" maxlength="31"></label>
+            <div class="row">
+              <label>Quality
+                <select data-key="font_quality" data-type="int">
+                  <option value="0">0</option><option value="1">1</option><option value="2">2</option>
+                  <option value="3">3</option><option value="4">4</option><option value="5">5</option>
+                </select>
+              </label>
+              <label>Thickness
+                <select data-key="font_thickness" data-type="int">
+                  <option value="0">Fine</option><option value="1">Normal</option>
+                  <option value="2">Thick</option><option value="3">Thickest</option>
+                </select>
+              </label>
+            </div>
+          </section>
+
+          <section class="g-tab" data-tab="network" hidden>
+            <h3>Network</h3>
+            <label>UPnP Port Mapping
+              <select data-key="upnp" data-type="int">
+                <option value="0">Automatic</option><option value="1">Use</option><option value="2">Do not use</option>
+              </select>
+            </label>
+            <label>Port (55296 - 55551)
+              <input type="number" min="55296" max="55551" data-key="port" data-type="int">
+            </label>
+          </section>
+
+          <section class="g-tab" data-tab="gamepad" hidden>
+            <h3>Gamepad</h3>
+            <p class="g-note" id="g-pad-note"></p>
+            <div class="row">
+              <label>Stick dead zone
+                <input type="number" min="0" max="100" data-key="pad.dead_zone" data-type="int">
+              </label>
+              <label class="check g-pad-bg"><input type="checkbox" data-key="pad.background"> Enable gamepad when application is in background</label>
+            </div>
+            <div class="g-pad-acts">
+              <button type="button" class="ghost small" id="g-pad-xinput">XInput Compliant Gamepad</button>
+              <button type="button" class="ghost small" id="g-pad-clear">Clear Settings</button>
+            </div>
+            <div class="g-pad" id="g-pad"></div>
+          </section>
+          </div>
+        </div>
       </div>
 
       <footer class="dlg-foot">
         <p id="settings-error" class="error" role="alert"></p>
-        <button value="cancel" class="ghost" formnovalidate>Cancel</button>
-        <button id="s-save" value="save" class="cta small-cta">SAVE</button>
-      </footer>
-    </form>
-  </dialog>
-
-  <!-- What ffxivconfig.exe edits: config.sys and config.pad, read when the game starts -->
-  <dialog id="gamecfg">
-    <form method="dialog" id="gamecfg-form" class="dlg-shell">
-      <header class="dlg-head">
-        <h2>Game settings</h2>
-        <button value="cancel" class="icon close" formnovalidate aria-label="Close">&times;</button>
-      </header>
-      <nav class="tabs" role="tablist" id="g-tabs">
-        <button type="button" role="tab" data-tab="video" aria-selected="true">Video</button>
-        <button type="button" role="tab" data-tab="graphics">Graphics</button>
-        <button type="button" role="tab" data-tab="sound">Sound</button>
-        <button type="button" role="tab" data-tab="font">Font</button>
-        <button type="button" role="tab" data-tab="network">Network</button>
-        <button type="button" role="tab" data-tab="gamepad">Gamepad</button>
-      </nav>
-
-      <div class="dlg-body g-body">
-        <section class="g-tab" data-tab="video">
-          <label>Display Mode
-            <select data-key="fullscreen" data-type="bool">
-              <option value="0">Windowed</option>
-              <option value="1">Full Screen</option>
-            </select>
-          </label>
-          <label>Window Size
-            <select id="g-size"></select>
-          </label>
-          <div class="row" id="g-custom-size" hidden>
-            <label>Width<input type="number" min="1024" max="16384" data-key="width" data-type="int"></label>
-            <label>Height<input type="number" min="720" max="16384" data-key="height" data-type="int"></label>
-          </div>
-          <label>Devices <small>(display adapter number, 0 is the main one)</small>
-            <input type="number" min="0" max="15" data-key="adapter" data-type="int">
-          </label>
-          <label>Multisampling <small id="g-msaa-note"></small>
-            <select data-key="msaa" data-type="int">
-              <option value="0">None</option>
-              <option value="2">2x Sampling</option>
-              <option value="4">4x Sampling</option>
-              <option value="8">8x Sampling</option>
-            </select>
-          </label>
-        </section>
-
-        <section class="g-tab" data-tab="graphics" hidden>
-          <div class="row">
-            <label>General Drawing Quality
-              <select data-key="general_quality" data-type="int">
-                <option value="0">1 (Lowest)</option><option value="1">2</option><option value="2">3</option>
-                <option value="3">4</option><option value="4">5</option><option value="5">6</option>
-                <option value="6">7</option><option value="7">8 (Standard)</option><option value="8">9</option>
-                <option value="9">10 (Highest)</option>
-              </select>
-            </label>
-            <label>Background Drawing Quality
-              <select data-key="background_quality" data-type="int">
-                <option value="0">1 (Low)</option><option value="1">2</option><option value="2">3 (Standard)</option>
-                <option value="3">4</option><option value="4">5 (High)</option>
-              </select>
-            </label>
-          </div>
-          <div class="row">
-            <label>Shadow Detail
-              <select data-key="shadow" data-type="int">
-                <option value="0">Lowest</option><option value="1">Low</option><option value="2">Standard</option>
-                <option value="3">High</option><option value="4">Highest</option>
-              </select>
-            </label>
-            <label>Frame Rate Limit
-              <select data-key="fps_limit" data-type="int">
-                <option value="0">60</option><option value="1">30</option><option value="2">20</option>
-                <option value="3">15</option><option value="4">10</option>
-              </select>
-            </label>
-          </div>
-          <div class="row">
-            <label>Texture Quality
-              <select data-key="texture_quality" data-type="int">
-                <option value="0">High</option><option value="1">Standard</option><option value="2">Low</option>
-              </select>
-            </label>
-            <label>Texture Filtering
-              <select data-key="texture_filter" data-type="int">
-                <option value="0">Highest</option><option value="1">High</option>
-                <option value="2">Standard</option><option value="3">Low</option>
-              </select>
-            </label>
-          </div>
-          <label class="check"><input type="checkbox" data-key="ambient_occlusion"> Ambient Occlusion</label>
-          <label class="check"><input type="checkbox" data-key="depth_of_field"> Depth of Field</label>
-          <label class="check"><input type="checkbox" data-key="disable_cutscene_effects"> Disable cutscene effects</label>
-          <label class="check"><input type="checkbox" data-key="hardware_cursor"> Enable hardware mouse cursor</label>
-          <label><span>Screenshot Directory <small>(empty: screenshots beside the settings)</small></span>
-            <input data-key="screenshot_dir" spellcheck="false" maxlength="261">
-          </label>
-        </section>
-
-        <section class="g-tab" data-tab="sound" hidden>
-          <label class="check"><input type="checkbox" data-key="disable_sound"> Disable Sound Device</label>
-          <label class="check"><input type="checkbox" data-key="sound_in_background"> Play sound when application is in background</label>
-          <p class="g-note">Volumes are set in the game (Config menu) and saved per character.</p>
-        </section>
-
-        <section class="g-tab" data-tab="font" hidden>
-          <p class="g-note" id="g-font-note"></p>
-          <label class="check"><input type="checkbox" data-key="use_system_font"> Use Windows system font</label>
-          <label>Font<input data-key="font_name" spellcheck="false" maxlength="31"></label>
-          <div class="row">
-            <label>Quality
-              <select data-key="font_quality" data-type="int">
-                <option value="0">0</option><option value="1">1</option><option value="2">2</option>
-                <option value="3">3</option><option value="4">4</option><option value="5">5</option>
-              </select>
-            </label>
-            <label>Thickness
-              <select data-key="font_thickness" data-type="int">
-                <option value="0">Fine</option><option value="1">Normal</option>
-                <option value="2">Thick</option><option value="3">Thickest</option>
-              </select>
-            </label>
-          </div>
-        </section>
-
-        <section class="g-tab" data-tab="network" hidden>
-          <label>UPnP Port Mapping
-            <select data-key="upnp" data-type="int">
-              <option value="0">Automatic</option><option value="1">Use</option><option value="2">Do not use</option>
-            </select>
-          </label>
-          <label>Port (55296 - 55551)
-            <input type="number" min="55296" max="55551" data-key="port" data-type="int">
-          </label>
-        </section>
-
-        <section class="g-tab" data-tab="gamepad" hidden>
-          <p class="g-note" id="g-pad-note"></p>
-          <div class="row">
-            <label>Stick dead zone
-              <input type="number" min="0" max="100" data-key="pad.dead_zone" data-type="int">
-            </label>
-            <label class="check g-pad-bg"><input type="checkbox" data-key="pad.background"> Enable gamepad when application is in background</label>
-          </div>
-          <div class="g-pad-acts">
-            <button type="button" class="ghost small" id="g-pad-xinput">XInput Compliant Gamepad</button>
-            <button type="button" class="ghost small" id="g-pad-clear">Clear Settings</button>
-          </div>
-          <div class="g-pad" id="g-pad"></div>
-        </section>
-      </div>
-
-      <footer class="dlg-foot">
         <p id="gamecfg-error" class="error" role="alert"></p>
         <span id="g-status" class="g-note"></span>
         <button type="button" class="ghost" id="g-defaults">Default</button>
         <button value="cancel" class="ghost" formnovalidate>Cancel</button>
-        <button id="g-save" value="save" class="cta small-cta">SAVE</button>
+        <button id="s-save" value="save" class="cta small-cta">SAVE</button>
       </footer>
     </form>
   </dialog>
@@ -409,6 +437,7 @@
   <!-- Errors and notices; in the top layer, so they show over a dialog too -->
   <div id="toasts" popover="manual" aria-live="polite"></div>
 
+  <script src="scene.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
