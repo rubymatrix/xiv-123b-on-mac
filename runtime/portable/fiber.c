@@ -45,7 +45,8 @@ typedef struct Fiber {
  * fiber_swap(save, load) saves the callee-saved registers on this stack
  * and the stack pointer at *save, then resumes the stack at load. A new
  * fiber's stack resumes in fiber_trampoline, which calls xiv_fiber_entry
- * with the Fiber in x19.
+ * with the Fiber in x19 (ARM64) or rbx (x86-64). first_frame builds that
+ * first stack to match.
  */
 void fiber_swap(void **save, void *load);
 /* C names in assembly: Mach-O prefixes an underscore, ELF (Linux, Android) does not */
@@ -54,21 +55,49 @@ void fiber_swap(void **save, void *load);
 #else
 #define ASM_NAME(n) #n
 #endif
+#if defined(__aarch64__)
+#define FRAME_SIZE 160
 __asm__(".text\n.p2align 2\n.globl " ASM_NAME(fiber_swap) "\n" ASM_NAME(
 	fiber_swap) ":\n"
 		    "  sub sp, sp, #160\n"
-		    "  stp x19, x20, [sp, #0]\n  stp x21, x22, [sp, #16]\n  stp x23, x24, [sp, #32]\n"
-		    "  stp x25, x26, [sp, #48]\n  stp x27, x28, [sp, #64]\n  stp x29, x30, [sp, #80]\n"
-		    "  stp d8, d9, [sp, #96]\n  stp d10, d11, [sp, #112]\n  stp d12, d13, [sp, #128]\n  stp d14, d15, [sp, #144]\n"
+		    "  stp x19, x20, [sp, #0]\n  stp x21, x22, [sp, #16]\n"
+		    "  stp x23, x24, [sp, #32]\n  stp x25, x26, [sp, #48]\n"
+		    "  stp x27, x28, [sp, #64]\n  stp x29, x30, [sp, #80]\n"
+		    "  stp d8, d9, [sp, #96]\n  stp d10, d11, [sp, #112]\n"
+		    "  stp d12, d13, [sp, #128]\n  stp d14, d15, [sp, #144]\n"
 		    "  mov x2, sp\n  str x2, [x0]\n  mov sp, x1\n"
-		    "  ldp x19, x20, [sp, #0]\n  ldp x21, x22, [sp, #16]\n  ldp x23, x24, [sp, #32]\n"
-		    "  ldp x25, x26, [sp, #48]\n  ldp x27, x28, [sp, #64]\n  ldp x29, x30, [sp, #80]\n"
-		    "  ldp d8, d9, [sp, #96]\n  ldp d10, d11, [sp, #112]\n  ldp d12, d13, [sp, #128]\n  ldp d14, d15, [sp, #144]\n"
+		    "  ldp x19, x20, [sp, #0]\n  ldp x21, x22, [sp, #16]\n"
+		    "  ldp x23, x24, [sp, #32]\n  ldp x25, x26, [sp, #48]\n"
+		    "  ldp x27, x28, [sp, #64]\n  ldp x29, x30, [sp, #80]\n"
+		    "  ldp d8, d9, [sp, #96]\n  ldp d10, d11, [sp, #112]\n"
+		    "  ldp d12, d13, [sp, #128]\n  ldp d14, d15, [sp, #144]\n"
 		    "  add sp, sp, #160\n  ret\n"
 		    ".globl " ASM_NAME(fiber_trampoline) "\n" ASM_NAME(
 			    fiber_trampoline) ":\n"
 					      "  mov x0, x19\n  bl " ASM_NAME(
 						      xiv_fiber_entry) "\n  brk #0\n");
+#elif defined(__x86_64__)
+/*
+ * System V: rbx, rbp and r12-r15 are callee-saved. The frame is the six
+ * registers, then the return address. The rounding mode is not swapped,
+ * as on ARM64: the guest's MXCSR lives in its own state.
+ */
+#define FRAME_SIZE 56
+__asm__(".text\n.p2align 4\n.globl " ASM_NAME(fiber_swap) "\n" ASM_NAME(
+	fiber_swap) ":\n"
+		    "  pushq %rbp\n  pushq %rbx\n  pushq %r12\n"
+		    "  pushq %r13\n  pushq %r14\n  pushq %r15\n"
+		    "  movq %rsp, (%rdi)\n  movq %rsi, %rsp\n"
+		    "  popq %r15\n  popq %r14\n  popq %r13\n"
+		    "  popq %r12\n  popq %rbx\n  popq %rbp\n"
+		    "  ret\n"
+		    ".globl " ASM_NAME(fiber_trampoline) "\n" ASM_NAME(
+			    fiber_trampoline) ":\n"
+					      "  movq %rbx, %rdi\n  call " ASM_NAME(
+						      xiv_fiber_entry) "\n  ud2\n");
+#else
+#error "fiber_swap: no version for this CPU"
+#endif
 void fiber_trampoline(void);
 
 static Fiber *g_fibers[MAX_FIBERS];
@@ -133,11 +162,23 @@ static void *first_frame(Fiber *f)
 		f->stack = NULL;
 		return NULL;
 	}
-	uint64_t *frame = (uint64_t *)((char *)f->stack + HOST_STACK - 160);
-	memset(frame, 0, 160);
+#if defined(__aarch64__)
+	uint64_t *frame =
+		(uint64_t *)((char *)f->stack + HOST_STACK - FRAME_SIZE);
+	memset(frame, 0, FRAME_SIZE);
 	frame[0] = (uint64_t)(uintptr_t)f; /* x19 */
-	frame[10] = 0; /* x29 */
 	frame[11] = (uint64_t)(uintptr_t)fiber_trampoline; /* x30 */
+#else
+	/*
+	 * 16 more bytes below the top, so the trampoline's call starts on a
+	 * 16-byte aligned stack, as the ABI requires.
+	 */
+	uint64_t *frame =
+		(uint64_t *)((char *)f->stack + HOST_STACK - FRAME_SIZE - 16);
+	memset(frame, 0, FRAME_SIZE);
+	frame[4] = (uint64_t)(uintptr_t)f; /* rbx */
+	frame[6] = (uint64_t)(uintptr_t)fiber_trampoline; /* return address */
+#endif
 	return frame;
 }
 

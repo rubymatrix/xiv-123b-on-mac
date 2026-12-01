@@ -1,6 +1,6 @@
 /*
  * Boot test for FINAL FANTASY XIV 1.23b ffxivgame.exe on the portable
- * runtime (arm64 macOS).
+ * runtime (macOS and Linux).
  *
  * It maps the EXE at its fixed base 0x00400000 in the guest window, binds
  * its imports to thunks, and gives the main thread its static TLS and a
@@ -289,9 +289,20 @@ int main(int argc, char **argv)
 		/* "My Documents": the game's settings, logs and screenshots */
 		char docs[1024];
 		const char *home = getenv("HOME");
+#if defined(__APPLE__) || defined(__ANDROID__)
 		snprintf(docs, sizeof docs,
 			 "%s/Library/Application Support/FFXIV1_0",
 			 home ? home : ".");
+#else
+		/* the XDG data folder, ~/.local/share unless set */
+		const char *xdg = getenv("XDG_DATA_HOME");
+
+		if (xdg && *xdg)
+			snprintf(docs, sizeof(docs), "%s/FFXIV1_0", xdg);
+		else
+			snprintf(docs, sizeof(docs), "%s/.local/share/FFXIV1_0",
+				 home ? home : ".");
+#endif
 		plat_mkdir(docs);
 		strncat(docs, "/Documents", sizeof docs - strlen(docs) - 1);
 		if (getenv("XIV_DOCUMENTS")) /* a folder of its own (tools/xiv_e2e.sh runs in one) */

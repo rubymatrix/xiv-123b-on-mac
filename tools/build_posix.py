@@ -1,4 +1,7 @@
-"""Build driver for FINAL FANTASY XIV 1.23b ffxivgame.exe on arm64 macOS (clang).
+"""Build driver for FINAL FANTASY XIV 1.23b ffxivgame.exe (clang).
+
+It builds for the machine it runs on: macOS on Apple silicon, or Linux on
+x86-64 or ARM64 (docs/platforms/linux.md).
 
   python3 tools/build_posix.py meta --exe <ffxivgame.exe> --ghidra <meteor-decomp/build/ghidra>
         export recomp/meta/ffxivgame.1.23b.meta.json from meteor-decomp's Ghidra project
@@ -21,6 +24,7 @@ import glob
 import hashlib
 import json
 import os
+import platform
 import re
 import shlex
 import subprocess
@@ -62,13 +66,32 @@ if HAS_TEST_PLUGIN:
     WRAPS += ''.join(f',xt_{n}={a}' for n, a in _HOOKS
                      if f'{int(a, 16):x}' not in _BINDS)
 GEN = 'generated/ffxivgame'
+LINUX = sys.platform.startswith('linux')
+# XIV_CPU=<flag> overrides the CPU, e.g. -march=native for a build that
+# runs only on this machine.
+if os.environ.get('XIV_CPU'):
+    CPU = os.environ['XIV_CPU']
+elif not LINUX:
+    CPU = '-mcpu=apple-m1'
+elif platform.machine() in ('aarch64', 'arm64'):
+    CPU = '-march=armv8.2-a'
+else:
+    # Baseline x86-64. With -march=x86-64-v2 the optimized game stalls after
+    # its first frame (docs/platforms/linux.md).
+    CPU = '-march=x86-64'
+JOBS = os.cpu_count() or 4
 # every folder of our own headers: the runtime, its Win32 and graphics layers, the game host
 INCLUDE_DIRS = ('runtime', 'runtime/portable', 'runtime/portable/winapi', 'runtime/portable/gfx', 'host', 'host/signin')
 if HAS_TEST_PLUGIN:
     INCLUDE_DIRS += (TEST_PLUGIN + '/include', TEST_PLUGIN + '/src/core')
-CFLAGS = (['-O2', '-mcpu=apple-m1', '-std=c11', '-g', '-DRT_GUEST_WINDOW', '-DRT_GUEST_FIXED=0x20000000000ull', '-fno-strict-aliasing']
-          + sum((['-I', d] for d in INCLUDE_DIRS), []) + ['-I', GEN])
-GEN_FLAGS = ['-O3', '-mcpu=apple-m1', '-flto=thin', '-w']  # speed over build time: these are the game's code
+# glibc hides POSIX in strict C11, so Linux builds use gnu11
+CFLAGS = ([
+    '-O2', CPU, '-std=gnu11' if LINUX else '-std=c11', '-g',
+    '-DRT_GUEST_WINDOW', '-DRT_GUEST_FIXED=0x20000000000ull',
+    '-fno-strict-aliasing'
+] + sum((['-I', d] for d in INCLUDE_DIRS), []) + ['-I', GEN])
+# speed over build time: these are the game's code
+GEN_FLAGS = ['-O3', CPU, '-flto=thin', '-w']
 PORTABLE = ['runtime/runtime.c', 'runtime/portable/plat_posix.c', 'runtime/portable/gwin.c',
             'runtime/portable/gthread.c', 'runtime/portable/winapi/thunk.c', 'runtime/portable/winapi/pe.c',
             'runtime/portable/winapi/k32.c', 'runtime/portable/vfs.c',
@@ -77,53 +100,136 @@ PORTABLE = ['runtime/runtime.c', 'runtime/portable/plat_posix.c', 'runtime/porta
             'runtime/portable/winapi/k32_misc.c', 'runtime/portable/winapi/k32_xiv.c',
             'host/xiv_misc.c', 'runtime/portable/fiber.c', 'host/xiv_ui.c', 'host/xiv_probe.c', 'runtime/portable/sampler_posix.c',
             'host/xiv_native.c', 'host/xiv_direct_login.c', 'host/xiv_groundsnap.c',
-            'host/xiv_discord.c', 'platforms/macos/app_icon.m']
+            'host/xiv_discord.c',
+            'platforms/linux/xivboot_linux.c' if LINUX
+            else 'platforms/macos/app_icon.m']
 if HAS_TEST_PLUGIN:
     PORTABLE += sorted(glob.glob(TEST_PLUGIN + '/src/core/*.c', root_dir=ROOT))
     PORTABLE.append(TEST_PLUGIN + '/src/hosts/recomp.c')
 
 
 # Win32 shims on SDL3 (windowing, input, timers, sockets, audio), shared
-# with FFXI. XIV_GFX=null swaps Metal for gfx9_null.c, a back end that draws
-# nothing, as Android's first builds did.
-HOST = ['runtime/portable/winapi/user32.c', 'runtime/portable/winapi/input.c', 'runtime/portable/winapi/autoinput.c', 'runtime/portable/winapi/ws2.c',
-        'runtime/portable/winapi/dinput.c', 'runtime/portable/winapi/dsound.c', 'runtime/portable/winapi/d3d9.c', 'runtime/portable/winapi/d3dx9.c', 'runtime/portable/winapi/xaudio2.c',
-        'runtime/portable/gfx/sm_msl.c', 'runtime/portable/gfx/gfx9_metal.m']
-if os.environ.get('XIV_GFX') == 'null':
-    HOST = [s for s in HOST if s != 'runtime/portable/gfx/gfx9_metal.m'] + ['runtime/portable/gfx/gfx9_null.c']
-GFX_LIBS = ['-framework', 'Metal', '-framework', 'QuartzCore', '-framework', 'Foundation', '-weak_framework', 'MetalFX']
-GFX_CFLAGS = []  # for the runtime's objects only, so changing back ends leaves the translated game's alone
-# XIV_GFX=vulkan: the Vulkan back end (gfx9_vulkan.c, shaders by sm_glsl.c
-# and glslang) on MoltenVK, as Android runs it. The loader, MoltenVK and
-# glslang come from Homebrew:
-#   brew install molten-vk vulkan-loader vulkan-headers glslang
-if os.environ.get('XIV_GFX') == 'vulkan':
-    BREW = os.environ.get('HOMEBREW_PREFIX', '/opt/homebrew')
-    HOST = [s for s in HOST if s != 'runtime/portable/gfx/gfx9_metal.m'] + ['runtime/portable/gfx/sm_glsl.c', 'runtime/portable/gfx/gfx9_vulkan.c']
-    GFX_CFLAGS = ['-idirafter', BREW + '/include']
-    GFX_LIBS += ['-L' + BREW + '/lib', '-lvulkan']
-    # glslang: Homebrew's shared library, or a static build (cmake's default,
-    # in /usr/local) that needs its parts and the C++ library linked too
-    for d in (BREW + '/lib', '/usr/local/lib'):
-        if os.path.exists(d + '/libglslang.dylib'):
-            GFX_LIBS += ['-L' + d, '-lglslang', '-lglslang-default-resource-limits']
-            break
+# with FFXI, and a graphics back end (docs/renderers.md). XIV_GFX picks it:
+# metal (the Mac's default), vulkan (Linux's default), gl, or null, which
+# draws nothing.
+HOST = ['runtime/portable/winapi/' + f for f in (
+    'user32.c', 'input.c', 'autoinput.c', 'ws2.c', 'dinput.c', 'dsound.c',
+    'd3d9.c', 'd3dx9.c', 'xaudio2.c')]
+GFX = os.environ.get('XIV_GFX') or ('vulkan' if LINUX else 'metal')
+if GFX not in ('metal', 'vulkan', 'gl', 'null') or (LINUX and GFX == 'metal'):
+    raise SystemExit(f'XIV_GFX={GFX}: not a back end for this system')
+HOST += ['runtime/portable/gfx/' + f for f in {
+    'metal': ('sm_msl.c', 'gfx9_metal.m'),
+    'vulkan': ('sm_glsl.c', 'gfx9_vulkan.c'),
+    'gl': ('sm_glsl.c', 'gfx9_gl.c'),
+    'null': ('gfx9_null.c',),
+}[GFX]]
+
+
+def pkg_config(*args):
+    """pkg-config's output as a list, or SystemExit naming the package."""
+    try:
+        return subprocess.check_output(['pkg-config'] + list(args),
+                                       text=True).split()
+    except (OSError, subprocess.CalledProcessError):
+        joined = ' '.join(args)
+        raise SystemExit(f'pkg-config {joined} failed: install its '
+                         'development package (docs/platforms/linux.md)'
+                         ) from None
+
+
+def glslang_libs(dirs, cxx):
+    """Finds glslang in one of dirs.
+
+    It is a shared library, or a static build (cmake's default) that needs
+    its parts and the C++ library linked too. Returns the link flags and the
+    folder it was found in.
+    """
+    for d in dirs:
+        if (os.path.exists(d + '/libglslang.so')
+                or os.path.exists(d + '/libglslang.dylib')):
+            return ['-L' + d, '-lglslang',
+                    '-lglslang-default-resource-limits'], d
         if os.path.exists(d + '/libglslang.a'):
-            GFX_LIBS += ['-L' + d, '-lglslang', '-lglslang-default-resource-limits', '-lMachineIndependent',
-                         '-lGenericCodeGen', '-lOSDependent', '-lSPIRV', '-lSPIRV-Tools-opt', '-lSPIRV-Tools', '-lc++']
-            if os.path.exists(d + '/libOGLCompiler.a'):  # older glslang keeps its process setup there
-                GFX_LIBS.insert(GFX_LIBS.index('-lOSDependent'), '-lOGLCompiler')
-            if not os.path.exists(BREW + '/include/glslang'):
-                GFX_CFLAGS += ['-idirafter', os.path.dirname(d) + '/include']
-            break
-# XIV_GFX=gl: the OpenGL back end (gfx9_gl.c, shaders by sm_glsl.c's GL
-# dialect), as Linux, Windows and Android devices without Vulkan run it. On
-# the Mac it runs on Apple's OpenGL 4.1; no other libraries are needed.
-if os.environ.get('XIV_GFX') == 'gl':
-    HOST = [s for s in HOST if s != 'runtime/portable/gfx/gfx9_metal.m'] + ['runtime/portable/gfx/sm_glsl.c', 'runtime/portable/gfx/gfx9_gl.c']
-# the game opened from Finder: its folder and the sign-in window (platforms/macos/mac_signin.m), with ARC
-SIGNIN = ['platforms/macos/mac_signin.m', 'host/signin/signin_core.m', 'host/xiv_args.c']
-SIGNIN_LIBS = ['-framework', 'AppKit', '-framework', 'Security']
+            libs = ['-L' + d, '-lglslang', '-lglslang-default-resource-limits',
+                    '-lMachineIndependent', '-lGenericCodeGen',
+                    '-lOSDependent', '-lSPIRV', '-lSPIRV-Tools-opt',
+                    '-lSPIRV-Tools', cxx]
+            # older glslang keeps its process setup there
+            if os.path.exists(d + '/libOGLCompiler.a'):
+                libs.insert(libs.index('-lOSDependent'), '-lOGLCompiler')
+            return libs, d
+    where = ', '.join(dirs)
+    raise SystemExit(f'glslang not found in {where} '
+                     '(docs/renderers.md)')
+
+
+def gfx_flags():
+    """Returns the back end's compile flags and link flags.
+
+    The compile flags are for the runtime's objects only, so changing back
+    ends leaves the translated game's alone.
+
+    Vulkan on the Mac is MoltenVK, as Android runs it. The loader, MoltenVK
+    and glslang come from Homebrew:
+      brew install molten-vk vulkan-loader vulkan-headers glslang
+    Linux takes the loader and glslang from the system. OpenGL needs no
+    libraries: gfx9_gl.c loads it through SDL. On the Mac it runs on
+    Apple's OpenGL 4.1.
+    """
+    cflags = []
+    libs = [] if LINUX else [
+        '-framework', 'Metal', '-framework', 'QuartzCore',
+        '-framework', 'Foundation', '-weak_framework', 'MetalFX']
+    if GFX == 'vulkan' and LINUX:
+        cflags = pkg_config('--cflags', 'vulkan')
+        libs = pkg_config('--libs', 'vulkan')
+        dirs = [d for d in (f'/usr/lib/{platform.machine()}-linux-gnu',
+                            '/usr/lib64', '/usr/lib', '/usr/local/lib')
+                if os.path.isdir(d)]
+        libs += glslang_libs(dirs, '-lstdc++')[0]
+    elif GFX == 'vulkan':
+        brew = os.environ.get('HOMEBREW_PREFIX', '/opt/homebrew')
+        cflags = ['-idirafter', brew + '/include']
+        found, d = glslang_libs([brew + '/lib', '/usr/local/lib'], '-lc++')
+        libs += ['-L' + brew + '/lib', '-lvulkan'] + found
+        if (d != brew + '/lib'
+                and not os.path.exists(brew + '/include/glslang')):
+            cflags += ['-idirafter', os.path.dirname(d) + '/include']
+    return cflags, libs
+
+
+def sdl_flags():
+    """SDL3: the vendored copy on the Mac, the system's on Linux."""
+    return pkg_config('--cflags', 'sdl3') if LINUX else thirdparty.flags('sdl3')
+
+
+def sdl_libs():
+    return pkg_config('--libs', 'sdl3') if LINUX else thirdparty.libs('sdl3')
+
+
+def sdl_build():
+    if not LINUX:
+        thirdparty.build('sdl3')
+
+
+# The game opened from Finder: its folder and the sign-in window
+# (platforms/macos/mac_signin.m), with ARC. Elsewhere the launcher or
+# tools/xiv_login.py signs in and passes the session in XIV_ARGS.
+SIGNIN = [] if LINUX else ['platforms/macos/mac_signin.m',
+                           'host/signin/signin_core.m', 'host/xiv_args.c']
+SIGNIN_LIBS = [] if LINUX else ['-framework', 'AppKit',
+                                '-framework', 'Security']
+SYS_LIBS = ['-lm', '-lpthread'] + (['-ldl'] if LINUX else [])
+
+
+def lto_link_flags(cache):
+    """The linker's ThinLTO cache and threads, and the PGO hook (d3d9.c)."""
+    if LINUX:
+        return ['-fuse-ld=lld', '-Wl,--thinlto-cache-dir=' + cache,
+                f'-Wl,--thinlto-jobs={JOBS}']
+    return ['-Wl,-U,___llvm_profile_write_file',
+            '-Wl,-cache_path_lto,' + cache, f'-Wl,-mllvm,-threads={JOBS}']
 
 
 def run(cmd):
@@ -259,12 +365,16 @@ def xivboot(exe, run_it, extra, debug=False, opt='-O1', pgo=None, hosts=()):
         # functions keep their own frames (b f_XXXXXXXX stops where you
         # expect). Objects stay in build/xiv-dbg and the binary's debug map
         # points at them, so no dsymutil step is needed.
-        objs = compile_stale(gen, 'build/xiv-dbg/gen', gen_flags=[opt, '-g', '-mcpu=apple-m1', '-w'])
-        thirdparty.build('sdl3')
-        objs += compile_stale(PORTABLE + HOST + ['host/xivboot.c'], 'build/xiv-dbg/obj', thirdparty.flags('sdl3') + GFX_CFLAGS)
+        objs = compile_stale(gen, 'build/xiv-dbg/gen',
+                             gen_flags=[opt, '-g', CPU, '-w'])
+        sdl_build()
+        gfx_cflags, gfx_libs = gfx_flags()
+        objs += compile_stale(PORTABLE + HOST + ['host/xivboot.c'],
+                              'build/xiv-dbg/obj', sdl_flags() + gfx_cflags)
         objs += compile_stale(SIGNIN, 'build/xiv-dbg/signin', ['-fobjc-arc'])
-        run(['clang', '-o', 'build/xivboot-dbg', '-g', '-mcpu=apple-m1']
-            + objs + thirdparty.libs('sdl3') + GFX_LIBS + SIGNIN_LIBS + ['-lm', '-lpthread'])
+        run(['clang', '-o', 'build/xivboot-dbg', '-g', CPU]
+            + (['-fuse-ld=lld'] if LINUX else [])
+            + objs + sdl_libs() + gfx_libs + SIGNIN_LIBS + SYS_LIBS)
         if run_it:
             run(['build/xivboot-dbg', exe] + extra)
         return
@@ -280,27 +390,32 @@ def xivboot(exe, run_it, extra, debug=False, opt='-O1', pgo=None, hosts=()):
         prof = os.path.join(ROOT, 'build/pgo/merged.profdata')
         raws = glob.glob(os.path.join(ROOT, 'build/pgo/*.profraw'))
         if raws:
-            run(['xcrun', 'llvm-profdata', 'merge', '-o', prof] + raws)
+            run(([] if LINUX else ['xcrun'])
+                + ['llvm-profdata', 'merge', '-o', prof] + raws)
         if not os.path.exists(prof):
             raise SystemExit('--pgo use: no profile (build/pgo/merged.profdata); run a --pgo gen build first')
         pgo_flags, gendir = ['-fprofile-use=' + prof, '-Wno-profile-instr-out-of-date', '-Wno-profile-instr-unprofiled'], 'build/xiv-pgouse/gen'
     objs = compile_stale(gen, gendir, gen_flags=GEN_FLAGS + pgo_flags)
-    thirdparty.build('sdl3')
-    objs += compile_stale(PORTABLE + HOST + ['host/xivboot.c'], 'build/xiv/obj', thirdparty.flags('sdl3') + GFX_CFLAGS)
+    sdl_build()
+    gfx_cflags, gfx_libs = gfx_flags()
+    objs += compile_stale(PORTABLE + HOST + ['host/xivboot.c'],
+                          'build/xiv/obj', sdl_flags() + gfx_cflags)
     objs += compile_stale(SIGNIN, 'build/xiv/signin', ['-fobjc-arc'])
     # - ThinLTO: the translated functions call each other across 291 files,
     #   and inlining the small ones needs the whole program. The cache lets
     #   relinks reuse unchanged modules.
-    # - -U: d3d9.c's profile dump finds the profile runtime only in
-    #   --pgo gen builds.
+    # - d3d9.c's profile dump finds the profile runtime only in --pgo gen
+    #   builds, so the Mac's linker is told it may be missing (-U).
     # - XIV_INLINE=<threshold>: LTO inlining experiments (import limit and
     #   inline threshold).
     inl = os.environ.get('XIV_INLINE')
     inl_flags = ['-Wl,-mllvm,-import-instr-limit=%d' % (int(inl) * 2), '-Wl,-mllvm,-inline-threshold=%s' % inl] if inl else []
-    run_lto(['clang', '-o', 'build/xivboot', '-flto=thin', '-O3', '-mcpu=apple-m1', '-Wl,-U,___llvm_profile_write_file'] + pgo_flags + inl_flags + [
-             '-Wl,-cache_path_lto,build/xiv/lto-cache', '-Wl,-mllvm,-threads=%d' % (os.cpu_count() or 4)]
-            + objs + thirdparty.libs('sdl3') + GFX_LIBS + SIGNIN_LIBS + ['-lm', '-lpthread'], 'build/xiv/lto-cache', len(gen))
-    xiv_bundle(exe, hosts)
+    run_lto(['clang', '-o', 'build/xivboot', '-flto=thin', '-O3', CPU]
+            + pgo_flags + inl_flags + lto_link_flags('build/xiv/lto-cache')
+            + objs + sdl_libs() + gfx_libs + SIGNIN_LIBS + SYS_LIBS,
+            'build/xiv/lto-cache', len(gen))
+    if not LINUX:
+        xiv_bundle(exe, hosts)
     with open(os.path.join(ROOT, 'build', 'xivboot.sha256'), 'w') as f:  # which ffxivgame.exe (xiv_run.py)
         f.write(sha256(exe) + '\n')
     if run_it:
@@ -344,6 +459,8 @@ def program(exe, name, run_it, extra):
     uses. The updater replaces these programs, so build/bin/<name>.sha256
     records which build this is, for program_current.
     """
+    if LINUX:
+        raise SystemExit('exe: the launcher programs build on macOS only')
     meta_path, want = program_meta(exe, name)
     tag = '%s-%s' % (name, want[:12])
     gen_dir = 'generated/' + tag
@@ -351,13 +468,16 @@ def program(exe, name, run_it, extra):
         run([sys.executable, 'recomp/recomp.py', '--meta', meta_path, '--image', exe,
              '--retail', exe, '--out', gen_dir, '--all'] + extra_entries(exe))
     gen = sorted(os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, gen_dir, '*.c')))
-    objs = compile_stale(gen, 'build/%s/gen' % tag, gen_flags=['-O2', '-mcpu=apple-m1', '-w'])
+    objs = compile_stale(gen, f'build/{tag}/gen',
+                         gen_flags=['-O2', CPU, '-w'])
     thirdparty.build('sdl3')
     objs += compile_stale(EXE_PORTABLE + EXE_HOST + ['host/xivexe.c'], 'build/exe/obj', thirdparty.flags('sdl3'))
     os.makedirs(os.path.join(ROOT, 'build/bin'), exist_ok=True)
     if PROGRESS:
         print('@progress link 0 1', flush=True)
-    run(['clang', '-o', 'build/bin/' + name, '-mcpu=apple-m1', '-Wl,-U,___llvm_profile_write_file'] + objs + thirdparty.libs('sdl3') + GFX_LIBS + ['-framework', 'WebKit', '-lm', '-lpthread'])
+    run(['clang', '-o', 'build/bin/' + name, CPU,
+         '-Wl,-U,___llvm_profile_write_file'] + objs + thirdparty.libs('sdl3')
+        + gfx_flags()[1] + ['-framework', 'WebKit', '-lm', '-lpthread'])
     if PROGRESS:
         print('@progress link 1 1', flush=True)
     with open(os.path.join(ROOT, 'build', 'bin', name + '.sha256'), 'w') as f:

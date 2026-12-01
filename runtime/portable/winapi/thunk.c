@@ -242,6 +242,8 @@ static void d3d_lock(void)
 		if (spin < 2000) {
 #if defined(__aarch64__)
 			__asm__ volatile("yield");
+#elif defined(__x86_64__)
+			__asm__ volatile("pause");
 #endif
 		} else {
 			__atomic_fetch_add(&g_d3d_sleepers, 1,

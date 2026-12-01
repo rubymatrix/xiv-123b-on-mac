@@ -4509,7 +4509,13 @@ void g9_finish(void)
 		submit(1, VK_NULL_HANDLE, VK_NULL_HANDLE);
 }
 
+#if defined(__APPLE__)
+/* MoltenVK draws on the Metal view surface_main makes */
 const uint64_t g9_window_flags;
+#else
+/* SDL makes Vulkan surfaces only for windows made with this flag */
+const uint64_t g9_window_flags = SDL_WINDOW_VULKAN;
+#endif
 void (*g9_pace_hook)(uint32_t fps);
 uint64_t g9_pace_refresh_ns(void)
 {

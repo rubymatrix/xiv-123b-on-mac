@@ -437,6 +437,8 @@ static void sh_EnterCriticalSection(Guest *g)
 		if (spin < 100) {
 #if defined(__aarch64__)
 			__asm__ volatile("yield");
+#elif defined(__x86_64__)
+			__asm__ volatile("pause");
 #endif
 			continue;
 		}
@@ -1175,6 +1177,8 @@ void xi_cs_enter(uint32_t cs)
 		if (spin < 100) {
 #if defined(__aarch64__)
 			__asm__ volatile("yield");
+#elif defined(__x86_64__)
+			__asm__ volatile("pause");
 #endif
 			continue;
 		}

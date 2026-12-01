@@ -70,6 +70,8 @@ static void lock(void)
 		if (spin < 200) {
 #if defined(__aarch64__)
 			__asm__ volatile("yield");
+#elif defined(__x86_64__)
+			__asm__ volatile("pause");
 #endif
 		} else
 			plat_yield();
@@ -354,6 +356,8 @@ uint32_t k_wait(const uint32_t *handles, uint32_t n, int all, uint32_t ms)
 			       __atomic_load_n(word, __ATOMIC_ACQUIRE) == e) {
 #if defined(__aarch64__)
 				__asm__ volatile("yield");
+#elif defined(__x86_64__)
+				__asm__ volatile("pause");
 #endif
 				spin++;
 			}

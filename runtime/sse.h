@@ -62,6 +62,12 @@ SSE_INLINE void sse_mxcsr_apply(uint32_t mxcsr)
 	fpcr = (fpcr & ~(1ull << 24)) |
 	       ((mxcsr & 0x8040u) ? (1ull << 24) : 0); /* FZ <- FTZ | DAZ */
 	__asm__ volatile("msr fpcr, %0" : : "r"(fpcr));
+#elif defined(__x86_64__)
+	uint32_t csr;
+
+	__asm__ volatile("stmxcsr %0" : "=m"(csr));
+	csr = (csr & ~0x8040u) | (mxcsr & 0x8040u); /* FTZ, DAZ */
+	__asm__ volatile("ldmxcsr %0" : : "m"(csr));
 #endif
 }
 

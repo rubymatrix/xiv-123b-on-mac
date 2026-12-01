@@ -796,7 +796,7 @@ static void IDirect3D9_CreateDevice(Guest *g)
 	/* the display's sync on, whatever interval the game set; XIV_VSYNC=0 turns it off */
 	const char *vs = getenv("XIV_VSYNC");
 	if (!g9_init(user32_sdl_window(d->hwnd), !vs || strcmp(vs, "0"))) {
-		rt_log("[d3d9] the Metal back end did not start\n");
+		rt_log("[d3d9] the graphics back end did not start\n");
 		RET(D3DERR_NOTAVAILABLE, 7);
 	}
 	g9_resize(d->pp[0], d->pp[1]);
@@ -1095,7 +1095,11 @@ static uint64_t g_present_ns; /* time in g9_present, in all */
 
 /* --pgo gen builds (tools/build_posix.py): the profile is written once XIV_PGO_FRAMES frames are
  * drawn, as the game is usually stopped rather than quit */
+#if defined(__APPLE__)
 extern int __llvm_profile_write_file(void) __attribute__((weak_import));
+#else
+extern int __llvm_profile_write_file(void) __attribute__((weak));
+#endif
 static void pgo_dump(uint64_t frames)
 {
 	static uint64_t at = ~0ull;

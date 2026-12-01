@@ -14,7 +14,7 @@ from you:
 | macOS (Apple silicon) | Supported | Installer, or build from source | [macos.md](macos.md) |
 | iPhone / iPad | Experimental | Build on a Mac, install with your Apple account | [ios.md](ios.md) |
 | Android (ARM64) | Experimental | Build on your computer, install with adb | [android.md](android.md) |
-| Linux (x86_64) | Planned | Build from source | [linux.md](linux.md) |
+| Linux (x86_64) | Experimental | Build from source | [linux.md](linux.md) |
 | Steam Deck | Planned | Linux build, played from Game Mode | [steam-deck.md](steam-deck.md) |
 | Windows (x64) | Planned | Build from source | [windows.md](windows.md) |
 
@@ -28,10 +28,10 @@ from you:
   [android-dev.md](android-dev.md).
 - **Renderers** for every port: [../renderers.md](../renderers.md). Vulkan and OpenGL cover Linux,
   Windows and Android; every shader in the game translates for both.
-- **Linux and Steam Deck**: the pieces exist (the POSIX platform layer, the Vulkan and OpenGL back
-  ends, SDL3),
-  but `tools/build_posix.py` only targets macOS today. Next: a Linux target in it (x86_64 and
-  ARM64, no `-mcpu=apple-m1`, no Mac frameworks), then a launcher AppImage.
+- **Linux and Steam Deck**: `tools/build_posix.py` builds on Linux (x86_64 and ARM64) with the
+  Vulkan back end, or OpenGL with `XIV_GFX=gl`, against the system's SDL3, Vulkan and glslang.
+  It compiles and links; it has not been played on Linux hardware yet. Next: that, then a
+  launcher AppImage.
 - **Windows**: needs `plat_win.c` (threads, memory, the fixed guest window). The Vulkan and OpenGL
   back ends are ready for it. Not started.
 

@@ -66,7 +66,7 @@ def cflags():
     base = os.environ.get('XIV_ANDROID_GUEST_BASE')
     out = []
     for f in build_posix.CFLAGS:
-        if f.startswith('-mcpu='):
+        if f == build_posix.CPU:
             f = CPU
         elif f.startswith('-DRT_GUEST_FIXED=') and base:
             if base == 'none':
@@ -126,7 +126,8 @@ def lib(exe):
     if not os.path.exists(os.path.join(ROOT, build_posix.GEN, 'table.c')):
         build_posix.translate(exe)
     gen = sorted(os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, build_posix.GEN, '*.c')))
-    gen_flags = [CPU if f.startswith('-mcpu=') else f for f in build_posix.GEN_FLAGS]
+    gen_flags = [CPU if f == build_posix.CPU else f
+                 for f in build_posix.GEN_FLAGS]
     objs = compile_all(gen, 'gen', cflags() + gen_flags)
     if VULKAN and not (GLSLANG / 'lib' / 'libglslang.a').exists():
         raise SystemExit('glslang for Android is not built: python3 tools/android_deps.py')
