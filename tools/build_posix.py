@@ -104,7 +104,9 @@ PORTABLE = ['runtime/runtime.c', 'runtime/portable/plat_posix.c', 'runtime/porta
             'platforms/linux/xivboot_linux.c' if LINUX
             else 'platforms/macos/app_icon.m']
 if HAS_TEST_PLUGIN:
-    PORTABLE += sorted(glob.glob(TEST_PLUGIN + '/src/core/*.c', root_dir=ROOT))
+    PORTABLE += sorted(
+        os.path.relpath(c, ROOT)
+        for c in glob.glob(os.path.join(ROOT, TEST_PLUGIN, 'src/core/*.c')))
     PORTABLE.append(TEST_PLUGIN + '/src/hosts/recomp.c')
 
 
