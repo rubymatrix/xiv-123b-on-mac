@@ -404,7 +404,7 @@ async fn add_account_inner(
                 .signup_url
                 .clone()
                 .ok_or("This server doesn't take new accounts here.")?;
-            login::sign_up(&url, &user, &account.password, email.trim()).await?
+            login::sign_up(&url, base, &user, &account.password, email.trim()).await?
         }
         (Auth::Meteor, None) => login::sign_in(base, &user, &account.password).await?,
     };
