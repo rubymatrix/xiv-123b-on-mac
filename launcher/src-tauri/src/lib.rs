@@ -60,6 +60,8 @@ struct Status {
     manifest_error: Option<String>,
     update: Option<UpdateInfo>,
     updating: bool,
+    /// The recompiled client is being built.
+    building: bool,
     /// The id of the account signed in, if any.
     signed_in: Option<String>,
 }
@@ -153,6 +155,7 @@ fn status(state: &AppState) -> Status {
         manifest_error: manifest.as_ref().err().cloned(),
         update,
         updating: state.update.lock().unwrap().is_some(),
+        building: BUILDING.load(Ordering::SeqCst),
         signed_in: state
             .session
             .lock()
@@ -201,6 +204,9 @@ async fn get_status(
         let _ = settings.save(&settings_path(&app)?);
     }
     drop(settings);
+    if refresh {
+        start_client_build(&app);
+    }
     Ok(status(&state))
 }
 
@@ -228,6 +234,7 @@ async fn save_settings(
         ));
     }
     *state.settings.lock().unwrap() = settings;
+    start_client_build(&app);
     Ok(status(&state))
 }
 
@@ -258,6 +265,7 @@ async fn start_update_inner(app: AppHandle, state: State<'_, AppState>) -> Resul
         logging::debug(format!("  patch {} ({:?}, {} bytes)", p.path, p.repo, p.size));
     }
     if patches.is_empty() {
+        start_client_build(&app);
         return Ok(());
     }
     let cache_dir = match settings.patch_cache_dir.clone() {
@@ -310,6 +318,9 @@ async fn start_update_inner(app: AppHandle, state: State<'_, AppState>) -> Resul
         match &error {
             None => logging::info("update finished"),
             Some(e) => logging::error(format!("update stopped: {e}")),
+        }
+        if error.is_none() {
+            start_client_build(&app);
         }
         let _ = app.emit("update-progress", state.progress.lock().unwrap().clone());
         let _ = app.emit(
@@ -637,8 +648,8 @@ async fn play_inner(app: AppHandle, state: State<'_, AppState>) -> Result<(), St
     let log_dir = log_dir(&app)?;
     // macOS: the client chosen in Settings, else the launcher's own, rebuilt first when main's
     // runtime.json has moved on from it
-    let xivboot = match (&st.settings.xivboot, cfg!(target_os = "macos")) {
-        (Some(p), _) => Some(p.clone()),
+    let xivboot = match (chosen_xivboot(&st.settings), cfg!(target_os = "macos")) {
+        (Some(p), _) => Some(p),
         (None, true) => Some(ensure_client(&app, &state, &game_dir, &srv.lobby_host).await?),
         (None, false) => None,
     };
@@ -680,6 +691,34 @@ async fn play_inner(app: AppHandle, state: State<'_, AppState>) -> Result<(), St
     Ok(())
 }
 
+/// One client build at a time. Play waits on a build already running.
+static BUILD_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static BUILDING: AtomicBool = AtomicBool::new(false);
+
+/// The lobby host the client is built for: the selected account's, else the first listed server's.
+fn build_host(st: &Status) -> String {
+    st.settings
+        .selected_account()
+        .map(|a| a.server.lobby_host.clone())
+        .or_else(|| st.servers.first().map(|s| s.lobby_host.clone()))
+        .unwrap_or_else(|| "127.0.0.1".into())
+}
+
+/// A client chosen in Settings that exists. A missing one is ignored, and the launcher builds its own.
+fn chosen_xivboot(settings: &Settings) -> Option<PathBuf> {
+    let p = settings.xivboot.as_ref()?;
+    let boot = if p.extension().is_some_and(|e| e == "app") {
+        p.join("Contents/MacOS/xivboot")
+    } else {
+        p.clone()
+    };
+    if boot.is_file() {
+        return Some(p.clone());
+    }
+    logging::info(format!("the client chosen in Settings is gone: {}", p.display()));
+    None
+}
+
 /// The launcher's own client, built (or rebuilt) when it is missing or older than main's.
 async fn ensure_client(
     app: &AppHandle,
@@ -687,6 +726,7 @@ async fn ensure_client(
     game_dir: &std::path::Path,
     host: &str,
 ) -> Result<PathBuf, String> {
+    let _held = BUILD_LOCK.lock().await;
     let src = client::source();
     let st = client::status(&src, client::fetch_manifest(&state.client).await);
     if st.launcher_too_old {
@@ -701,6 +741,7 @@ async fn ensure_client(
     if !st.ready {
         let app_dir = data_dir(app)?.join("client").join("app");
         logging::begin_tool("build");
+        BUILDING.store(true, Ordering::SeqCst);
         let (app2, game_dir, host) = (app.clone(), game_dir.to_path_buf(), host.to_string());
         let built = tauri::async_runtime::spawn_blocking(move || {
             let src = client::source();
@@ -716,6 +757,7 @@ async fn ensure_client(
         .await
         .map_err(|e| e.to_string())
         .and_then(|r| r);
+        BUILDING.store(false, Ordering::SeqCst);
         logging::end_tool();
         match logging::failed("client build", built) {
             Ok(()) => logging::info("client built"),
@@ -734,6 +776,41 @@ async fn ensure_client(
     Ok(client::xivboot(&src))
 }
 
+/// Builds the client in the background as soon as the game is at the patch server's version, so
+/// it is ready before the first Play: right after an install or an existing folder is chosen
+/// when nothing needs patching, else right after the patches. Does nothing when a build is
+/// running, the client is current, or this machine cannot build it.
+fn start_client_build(app: &AppHandle) {
+    if !client::buildable() || testenv::no_autobuild() || BUILDING.load(Ordering::SeqCst) {
+        return;
+    }
+    let state = app.state::<AppState>();
+    let st = status(&state);
+    if chosen_xivboot(&st.settings).is_some() || st.updating {
+        return;
+    }
+    let Some(game_dir) = st.settings.game_dir.clone() else {
+        return;
+    };
+    let patched = st.update.as_ref().is_some_and(|u| u.count == 0);
+    if !patched || !st.install.as_ref().is_some_and(|i| i.has_game_exe) {
+        return;
+    }
+    let host = build_host(&st);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        let result = ensure_client(&app, &state, &game_dir, &host).await;
+        let _ = app.emit(
+            "client-built",
+            Finished {
+                ok: result.is_ok(),
+                error: result.err(),
+            },
+        );
+    });
+}
+
 /// One disc install at a time.
 static INSTALLING: AtomicBool = AtomicBool::new(false);
 
@@ -745,13 +822,7 @@ async fn install_from_disc_inner(
     image: String,
 ) -> Result<Status, String> {
     // Often comes before any account: the client is then built for the first listed server.
-    let st = status(&state);
-    let host = st
-        .settings
-        .selected_account()
-        .map(|a| a.server.lobby_host.clone())
-        .or_else(|| st.servers.first().map(|s| s.lobby_host.clone()))
-        .unwrap_or_else(|| "127.0.0.1".into());
+    let host = build_host(&status(&state));
     if state.update.lock().unwrap().is_some() {
         return Err("wait for the update to finish".into());
     }

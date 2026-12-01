@@ -86,16 +86,6 @@ class ExitCode(PlayTest):
         self.assertEqual(self.play_error(), '')
 
 
-class MissingClient(PlayTest):
-    xivboot = 'missing'
-
-    def test_says_the_client_is_missing(self):
-        self.play()
-        self.d.wait_text('#play-error', 'does not exist', 20)
-        self.assertEqual(runs(self.record), [])
-        self.assertEqual(self.action()['label'], 'PLAY')
-
-
 class MissingGame(PlayTest):
     has_exe = False
 

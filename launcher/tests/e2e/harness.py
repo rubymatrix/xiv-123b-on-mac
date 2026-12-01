@@ -372,7 +372,12 @@ class Launcher:
         self.tmp = tempfile.mkdtemp(prefix='xiv-e2e-')
         self.port = free_port()
         self.home = Home(os.path.join(self.tmp, 'home'))
-        self.env = {'XIV_LAUNCHER_OFFLINE': '1', **(env or {})}
+        # Background client builds only where a test gives a client repo.
+        self.env = {
+            'XIV_LAUNCHER_OFFLINE': '1',
+            'XIV_LAUNCHER_NO_AUTOBUILD': '1',
+            **(env or {})
+        }
         self.proc = None
         self.log = os.path.join(self.tmp, 'launcher.log')
 

@@ -76,7 +76,10 @@ function renderFirstRun(s) {
   stepState('fr-step-game', game ? 'done' : 'on');
   stepState('fr-step-account', account ? 'done' : showAccount ? 'on' : '');
   stepState('fr-step-play', '');
-  $('fr-install').hidden = !installing;
+  // The client builds while the account is set up, in the same bar as the install.
+  $('fr-install').hidden = !installing && !s.building;
+  $('fr-cancel').hidden = !installing;
+  if (s.building && !installing && !$('fr-p-title').textContent) installLines('Building the client…');
   $('first-run').classList.toggle('step-account', showAccount);
   $('fr-game').hidden = !showGame;
   if (showAccount && $('fr-account').hidden) openAccountForm($('fr-account'));
@@ -472,6 +475,12 @@ function renderHome(s) {
   }
   showView('ready');
   if (s.updating || updating) return; // progress events own the panel meanwhile
+  if (s.building) {
+    if (!$('status-line').textContent.startsWith('Building') && !buildSeen) {
+      lines({ title: 'Building the client…', bar: 0 });
+    }
+    return setAction(null, 'BUILDING…', false);
+  }
 
   const inst = s.install;
   const no = (title) => (lines({ title, bar: 0 }), setAction(null, 'PLAY', false));
@@ -694,11 +703,21 @@ listen('game-exited', () => refresh(false));
 // A client update that failed: the client already built started instead.
 listen('client-fallback', (e) => { $('play-error').textContent = e.payload; });
 
-// The launcher's own client being built (or rebuilt) before Play.
+// The launcher's own client being built: in the background once the game is patched, or before
+// Play. Shown on the home panel, and in the first run's bar while the account is set up.
+let buildSeen = false;
 listen('client-progress', (e) => {
   const p = e.payload;
   const f = overall(p.step, p.steps, p.fraction);
+  buildSeen = true;
   lines({ title: p.label, time: `Step ${p.step} of ${p.steps}${pctOf(f)}`, bytes: p.detail, bar: f });
+  if (!installing) installLines(p.label, `Step ${p.step} of ${p.steps}${pctOf(f)}`, f);
+  if (status && !status.building) render({ ...status, building: true });
+});
+listen('client-built', async (e) => {
+  buildSeen = false;
+  await refresh(false);
+  if (!e.payload.ok) $('play-error').textContent = e.payload.error;
 });
 listen('launcher-update-progress', (e) => { $('launcher-update-link').textContent = e.payload; });
 

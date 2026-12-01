@@ -10,6 +10,7 @@
 //!   XIV_LAUNCHER_RUNTIME_URL   where runtime.json is read instead of xiv-on-anything's main
 //!   XIV_LAUNCHER_CLIENT_REPO   the git repository the client's sources are cloned from
 //!   XIV_LAUNCHER_DISC_HASHES   a JSON file of disc references in place of disc::KNOWN
+//!   XIV_LAUNCHER_NO_AUTOBUILD  no client build before Play (lib.rs start_client_build)
 
 use std::path::PathBuf;
 
@@ -31,4 +32,8 @@ pub fn offline() -> bool {
 
 pub fn hidden() -> bool {
     setting("XIV_LAUNCHER_HIDDEN").is_some()
+}
+
+pub fn no_autobuild() -> bool {
+    setting("XIV_LAUNCHER_NO_AUTOBUILD").is_some()
 }
