@@ -6,6 +6,9 @@
 # Each build uploads straight to a draft release; publish adds latest.json and SHA256SUMS, then makes
 # it public. A failed run leaves the draft; running the tag again reuses it.
 #
+# Run it by hand (Actions > Launcher release > Run workflow) for a test build: the three builds
+# become this run's artifacts, and no release, tag or update is made. It needs no secrets.
+#
 # Secrets:
 #   TAURI_SIGNING_PRIVATE_KEY           the updater key (cargo tauri signer generate); its public
 #   TAURI_SIGNING_PRIVATE_KEY_PASSWORD  half is plugins.updater.pubkey in tauri.conf.json
@@ -21,6 +24,7 @@ name: Launcher release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -34,20 +38,35 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.v.outputs.version }}
+      release: ${{ steps.v.outputs.release }}
     steps:
       - uses: actions/checkout@v4
       - id: v
         name: Version
+        env:
+          SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
           version="$(jq -r .version launcher/src-tauri/tauri.conf.json)"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "A test build of $version: artifacts only."
+            exit 0
+          fi
+          echo "release=true" >> "$GITHUB_OUTPUT"
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
             echo "::error::tag $GITHUB_REF_NAME, but tauri.conf.json says $version"
+            exit 1
+          fi
+          # a release's updates must be signed, or installed launchers refuse them
+          if [ -z "$SIGNING_KEY" ] || grep -q REPLACE_WITH_UPDATER_PUBLIC_KEY launcher/src-tauri/tauri.conf.json; then
+            echo "::error::set the updater key first: TAURI_SIGNING_PRIVATE_KEY in this repository's secrets, its public half in plugins.updater.pubkey (launcher/README.md, Releasing)"
             exit 1
           fi
 
   draft:
     needs: check
+    if: needs.check.outputs.release == 'true'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -67,6 +86,8 @@ jobs:
 
   build:
     needs: [check, draft]
+    # a test build has no draft to wait for
+    if: always() && needs.check.result == 'success' && (needs.draft.result == 'success' || needs.check.outputs.release == 'false')
     strategy:
       fail-fast: false
       matrix:
@@ -81,11 +102,22 @@ jobs:
     env:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      RELEASE: ${{ needs.check.outputs.release }}
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+      - name: Update signing
+        run: |
+          # without the key (a test build) Tauri makes no update files and nothing is signed
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "SIGN=1" >> "$GITHUB_ENV"
+            echo 'NO_UPDATER=' >> "$GITHUB_ENV"
+          else
+            echo "SIGN=" >> "$GITHUB_ENV"
+            echo 'NO_UPDATER={"bundle":{"createUpdaterArtifacts":false}}' >> "$GITHUB_ENV"
+          fi
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -103,7 +135,7 @@ jobs:
         if: runner.os == 'macOS'
         working-directory: launcher/src-tauri
         run: |
-          npx --yes "$TAURI_CLI" build --bundles app
+          npx --yes "$TAURI_CLI" build --bundles app ${NO_UPDATER:+--config "$NO_UPDATER"}
           app="target/release/bundle/macos/XIV on Anything.app"
           # an ad hoc signature over the whole bundle (no Apple Developer ID yet)
           codesign --force --deep --sign - "$app"
@@ -112,17 +144,17 @@ jobs:
           ditto -c -k --keepParent "$app" ../dist/XIV-on-Anything-macos-arm64.zip
           # the updater's archive of the signed app (Tauri's own was packed before codesign)
           tar -C "$(dirname "$app")" -czf ../dist/XIV-on-Anything-macos-arm64.app.tar.gz "XIV on Anything.app"
-          npx --yes "$TAURI_CLI" signer sign ../dist/XIV-on-Anything-macos-arm64.app.tar.gz
+          [ -z "$SIGN" ] || npx --yes "$TAURI_CLI" signer sign ../dist/XIV-on-Anything-macos-arm64.app.tar.gz
 
       - name: Build (Windows)
         if: runner.os == 'Windows'
         working-directory: launcher/src-tauri
         run: |
-          npx --yes "$TAURI_CLI" build --bundles nsis
+          npx --yes "$TAURI_CLI" build --bundles nsis ${NO_UPDATER:+--config "$NO_UPDATER"}
           mkdir -p ../dist
           setup="$(ls target/release/bundle/nsis/*-setup.exe)"
           cp "$setup" ../dist/XIV-on-Anything-windows-x64-setup.exe
-          cp "$setup.sig" ../dist/XIV-on-Anything-windows-x64-setup.exe.sig
+          [ -z "$SIGN" ] || cp "$setup.sig" ../dist/XIV-on-Anything-windows-x64-setup.exe.sig
 
       - name: Build (Linux)
         if: runner.os == 'Linux'
@@ -132,16 +164,25 @@ jobs:
           mkdir -p dist
           cp build/XIV-on-Anything-linux-x86_64.AppImage dist/
           # appimage.sh packs after Tauri, so Tauri's own signature is of another file
-          npx --yes "$TAURI_CLI" signer sign dist/XIV-on-Anything-linux-x86_64.AppImage
+          [ -z "$SIGN" ] || npx --yes "$TAURI_CLI" signer sign dist/XIV-on-Anything-linux-x86_64.AppImage
 
       - name: Upload to the draft release
+        if: env.RELEASE == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         working-directory: launcher
         run: gh release upload "$GITHUB_REF_NAME" --repo "$PUBLIC_REPO" --clobber dist/*
+      - name: Keep as this run's artifact (test build)
+        if: env.RELEASE != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-${{ matrix.platform }}
+          path: launcher/dist/*
+          retention-days: 7
 
   publish:
     needs: [check, build]
+    if: needs.check.outputs.release == 'true'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -179,7 +220,7 @@ jobs:
 
           **Windows**: download and run [XIV-on-Anything-windows-x64-setup.exe](https://github.com/$PUBLIC_REPO/releases/download/$TAG/XIV-on-Anything-windows-x64-setup.exe). If Windows says it protected your PC, click *More info*, then *Run anyway*.
 
-          **Linux and the Steam Deck** (x86_64): download [XIV-on-Anything-linux-x86_64.AppImage](https://github.com/$PUBLIC_REPO/releases/download/$TAG/XIV-on-Anything-linux-x86_64.AppImage), make it executable and run it. The game client does not build on Linux yet.
+          **Linux and the Steam Deck** (x86_64): download [XIV-on-Anything-linux-x86_64.AppImage](https://github.com/$PUBLIC_REPO/releases/download/$TAG/XIV-on-Anything-linux-x86_64.AppImage), make it executable and run it. The launcher installs and patches the game there; it can't build the game client on Linux yet.
 
           Installed launchers update themselves. Built from commit \`${GITHUB_SHA:0:12}\`.
           EOF

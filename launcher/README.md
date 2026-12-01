@@ -199,3 +199,7 @@ password. Its public half goes in `plugins.updater.pubkey` in `tauri.conf.json`.
 it, installed launchers accept no update.
 
 Any other release here must be a pre-release, or launchers take it for an update.
+
+For a test build, run the workflow by hand: Actions › Launcher release › Run workflow. It builds
+all three without the updater key and keeps them as that run's artifacts for a week. No tag,
+release or update is made. A tag build stops at once if the updater key isn't set up.
